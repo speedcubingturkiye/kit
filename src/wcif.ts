@@ -71,7 +71,8 @@ export const WCA_API = 'https://www.worldcubeassociation.org/api/v0';
 
 // The public WCIF, version 2, needs no login. A 404 means a wrong ID; other failures are reported with their status.
 export async function fetchPublicWcif(id: string): Promise<Wcif> {
-  const res = await fetch(`${WCA_API}/competitions/${encodeURIComponent(id.trim())}/wcif/version/2`);
+  // Never from the browser's cache: a refresh must see the WCIF as it is now.
+  const res = await fetch(`${WCA_API}/competitions/${encodeURIComponent(id.trim())}/wcif/version/2`, { cache: 'no-store' });
   if (!res.ok) throw new Error(res.status === 404 ? 'not-found' : `http-${res.status}`);
   return parseWcif(await res.text());
 }
@@ -81,7 +82,7 @@ export async function fetchPublicWcif(id: string): Promise<Wcif> {
 export type CompetitionInfo = { scoretaking: string | null; city: string; resultsPosted: boolean };
 export async function fetchCompetitionInfo(id: string): Promise<CompetitionInfo> {
   try {
-    const res = await fetch(`${WCA_API}/competitions/${encodeURIComponent(id.trim())}`);
+    const res = await fetch(`${WCA_API}/competitions/${encodeURIComponent(id.trim())}`, { cache: 'no-store' });
     if (!res.ok) return { scoretaking: null, city: '', resultsPosted: false };
     const c = (await res.json()) as { scoretaking_software?: string; city?: string; results_posted_at?: string | null };
     return { scoretaking: c.scoretaking_software ?? null, city: c.city ?? '', resultsPosted: !!c.results_posted_at };

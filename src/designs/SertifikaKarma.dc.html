@@ -81,6 +81,7 @@ body{margin:0}
 <sc-if value="{{ a.isFull }}" hint-placeholder-val="{{ false }}">
 <div style="{{ a.opening }}">
 <div style="{{ a.openTr }}">World Cube Association adına WCA Delegesi <b>{{ a.delegate }}</b> ve {{ a.compName }} organizasyon ekibi adına <b>{{ a.organizer }}</b> tasdik ederler ki</div>
+<div style="{{ a.openIt }}">Il Delegato WCA <b>{{ a.delegate }}</b>, per conto della World Cube Association, e <b>{{ a.organizer }}</b>, per conto dell’organizzazione di {{ a.compName }}, certificano che</div>
 <div style="{{ a.openEn }}"><b>{{ a.delegate }}</b>, WCA Delegate, for the World Cube Association, and <b>{{ a.organizer }}</b>, for the {{ a.compName }} organising team, hereby certify that</div>
 </div>
 </sc-if>
@@ -359,20 +360,33 @@ class Component extends DCLogic {
     const FORMATS = { '333': 'a', '222': 'a', '444': 'a', '555': 'a', '333oh': 'a', clock: 'a', pyram: 'a', skewb: 'a', sq1: 'a' };
     const scope = !cert && SCOPES[this.props.scope] ? this.props.scope : 'open';
     const text = ['none', 'full'].indexOf(this.props.text) >= 0 ? this.props.text : 'short';
-    const lang = this.props.lang === 'tr-en' ? 'tr-en' : 'en';
-    // The kit sends the roles in English; the bilingual certificate needs them in Turkish too.
-    const ROLE_TR = { 'WCA DELEGATE': 'WCA DELEGESİ', ORGANIZER: 'ORGANİZATÖR' };
+    // English alone, or English with Turkish ('tr-en') or Italian ('it-en'), whose words take the Turkish ones' places,
+    // or Turkish or Italian alone ('tr', 'it').
+    const lang = ['tr-en', 'it-en', 'tr', 'it'].indexOf(this.props.lang) >= 0 ? this.props.lang : 'en';
+    const IT = lang === 'it-en' || lang === 'it';
+    const ONE = lang === 'tr' || lang === 'it';
+    if (IT) {
+      Object.assign(SCOPES.open, { kTr: 'CERTIFICATO DI PODIO' });
+      Object.assign(SCOPES.tr, { kTr: 'CERTIFICATO DI PODIO · CLASSIFICA TURCHIA', tag: 'TURCHIA' });
+      Object.assign(SCOPES.new, { kTr: 'CERTIFICATO DI PODIO · ESORDIENTI', tag: 'ESORDIENTE' });
+      Object.assign(SCOPES.nr, { kTr: 'CERTIFICATO DI RECORD' });
+      PLACES['1'].tr = 'PRIMO';
+      PLACES['2'].tr = 'SECONDO';
+      PLACES['3'].tr = 'TERZO';
+    }
+    // The kit sends the roles in English; the bilingual certificate needs them in the other language too.
+    const ROLE_TR = IT ? { 'WCA DELEGATE': 'DELEGATO WCA', ORGANIZER: 'ORGANIZZATORE' } : { 'WCA DELEGATE': 'WCA DELEGESİ', ORGANIZER: 'ORGANİZATÖR' };
     // A role the design does not know comes with its Turkish words (props.cert.signs[i][2]), such as signing on behalf
     // of an organisation.
     const SIGNS = cert ? cert.signs.map((s) => [s[0], s[2] || ROLE_TR[s[1]] || s[1], s[1]]) : [['AJ Nicholls', 'WCA DELEGESİ', 'WCA DELEGATE'], ['Kutay Temel', 'ORGANİZATÖR', 'ORGANIZER']];
     const COMP = cert ? { name: cert.comp.name, date: dateCity(cert.comp.dateShort, cert.comp.city) } :{ name: 'New Age Turkey 2026', date: '31 EKİM - 1 KASIM · İSTANBUL' };
-    const CN = { TR: 'Türkiye', IT: 'İtalya' };
+    const CN = IT ? { TR: 'Turchia', IT: 'Italia' } : { TR: 'Türkiye', IT: 'İtalya' };
     const ICON_LSB = { '333': 29.5, '222': 46.8, '444': 23.4, '555': 30.3, clock: 40, pyram: 38, skewb: 43, sq1: 50 };
 
     const isRec = scope === 'nr';
-    const PL = PART ? { tr: 'KATILIM', en: 'PARTICIPATION', bg: RED, fg: ON_RED } : isRec ? { tr: 'TÜRKİYE REKORU', en: 'NATIONAL RECORD', bg: RED, fg: ON_RED } : PLACES[place];
+    const PL = PART ? { tr: IT ? 'PARTECIPAZIONE' : 'KATILIM', en: 'PARTICIPATION', bg: RED, fg: ON_RED } : isRec ? { tr: IT ? 'RECORD NAZIONALE' : 'TÜRKİYE REKORU', en: 'NATIONAL RECORD', bg: RED, fg: ON_RED } : PLACES[place];
     const P = cert ? { name: cert.name, wcaId: cert.wcaId, country: cert.country } : isRec ? SAMPLES.nr['1'] : SAMPLES[scope][place];
-    const SC = PART ? { kTr: 'KATILIM BELGESİ', kEn: 'CERTIFICATE OF PARTICIPATION', tag: '' } : SCOPES[scope];
+    const SC = PART ? { kTr: IT ? 'ATTESTATO DI PARTECIPAZIONE' : 'KATILIM BELGESİ', kEn: 'CERTIFICATE OF PARTICIPATION', tag: '' } : SCOPES[scope];
     const fmt = FORMATS[ev] || 'a';
     // Only the result that decides the ranking: the average of 5, the mean of 3, or the best single (best-of rounds, BLD,
     // and an average round where the average is DNF). A record shows the kind of result that set it.
@@ -386,6 +400,8 @@ class Component extends DCLogic {
       mean: ['3 ÇÖZÜM ORTALAMASI', 'MEAN OF 3'],
       single: isRec ? ['TEK ÇÖZÜM', 'SINGLE'] : ['EN İYİ ÇÖZÜM', 'BEST SINGLE']
     };
+    if (IT) Object.assign(LABELS, { avg: ['MEDIA DI 5', 'AVERAGE OF 5'], mean: ['MEDIA DI 3', 'MEAN OF 3'],
+      single: isRec ? ['SINGOLO', 'SINGLE'] : ['MIGLIOR SINGOLO', 'BEST SINGLE'] });
     const main = [LABELS[kind][0], LABELS[kind][1], cert ? cert.result : kind === 'single' ? (isRec ? P.single : P.best) : P.avg];
     const second = null;
     // A participation certificate's column shows the competition's year.
@@ -408,6 +424,16 @@ class Component extends DCLogic {
     const parts = latin.split(/\s+/);
     const sur = parts.length > 1 ? parts[parts.length - 1] : '';
     const given = parts.length > 1 ? parts.slice(0, -1).join(' ') : latin;
+    // The Italian sentences, which say the place without the person's gender ('ha ottenuto il primo posto').
+    if (IT) {
+      const pwIt = { '1': 'primo', '2': 'secondo', '3': 'terzo' }[place];
+      const scIt = { open: '', tr: ' tra i concorrenti della Turchia', new: ' tra gli esordienti', nr: '' }[scope];
+      const resIt = kind === 'avg' ? 'una media di ' + main[2] : kind === 'mean' ? 'una media di ' + main[2] + ' su 3' : isRec ? 'un singolo di ' + main[2] : 'un miglior singolo di ' + main[2];
+      SENT[0] = PART ? 'ha partecipato a ' + COMP.name + '.' : isRec ? 'ha stabilito un record nazionale in ' + EVT[1] + ' a ' + COMP.name + '.'
+        : 'ha ottenuto il ' + pwIt + ' posto in ' + EVT[1] + scIt + ' a ' + COMP.name + '.';
+      if (!PART && !BLANK) CLOSE[0] = isRec ? 'ha stabilito un record nazionale in ' + EVT[1] + ' con ' + resIt + '.'
+        : 'ha ottenuto il ' + pwIt + ' posto' + scIt + ' in ' + EVT[1] + ' con ' + resIt + '.';
+    }
     // Events not drawn here take the kit's icon (an image URI), and any country the kit's flag image.
     const iconSrc = !ICON[ev] && cert && cert.icon ? cert.icon : '';
     const icon = ICON[ev] || (iconSrc ? ['', 'nonzero'] : ICON['333']);
@@ -534,7 +560,7 @@ class Component extends DCLogic {
         isTR: !flagSrc && P.country === 'TR',
         isIT: !flagSrc && P.country === 'IT',
         flagSrc: flagSrc,
-        countryText: CN[P.country] || P.country,
+        countryText: CN[P.country] || (cert ? cert.countryName : P.country),
         result: { position: 'relative', display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: mm(12) },
         event: { display: 'flex', alignItems: 'center', gap: mm(3.2), marginRight: mm(4) },
         evIcon: { display: 'block', flex: 'none', width: mm(evSize), height: mm(evSize), color: '#1a1a1a', marginLeft: mm(-evSize * (ICON_LSB[ev] || 30) / 500) },
@@ -597,6 +623,13 @@ class Component extends DCLogic {
         placeNumText: numText
       };
       g.given2 = Object.assign({}, g.given, { marginLeft: mm(-gSize * lsbOf(givenLines[1] || '')) });
+      // The place's word as large as the column takes it, up to 10 mm ('PARTECIPAZIONE' needs less).
+      const wordTr = Math.max.apply(null, PL.tr.split(' ').map((w) => tw(w, W800) * 1.15 + 0.02 * w.length));
+      const pTr = Math.min(10, (rW - 20) / wordTr);
+      g.placeTr = Object.assign({}, g.placeTr, { fontSize: mm(pTr), marginTop: mm(-pTr * 0.145) });
+      // The Italian opening in place of the Turkish one.
+      g.openIt = { display: 'none' };
+      if (IT) { g.openIt = g.openTr; g.openTr = { display: 'none' }; }
       // English-only version: every English line becomes the main line and the Turkish one is dropped.
       if (lang === 'en') {
         ['kEn', 'openTr', 'sentEn', 'evEn', 'sLabelEn', 'placeEn'].forEach((k) => { g[k] = Object.assign({}, g[k], { display: 'none' }); });
@@ -621,11 +654,19 @@ class Component extends DCLogic {
         Object.assign(g, {
           part: true, evD: '', evSrc: '', showScores: false,
           result: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: mm(4) },
-          evTrText: text === 'full' ? (lang === 'en' ? up(CLOSE[1]) : CLOSE[0]) : lang === 'en' ? 'EVENTS' : 'BRANŞLAR',
+          evTrText: text === 'full' ? (lang === 'en' ? up(CLOSE[1]) : CLOSE[0]) : lang === 'en' ? 'EVENTS' : IT ? 'EVENTI' : 'BRANŞLAR',
           evEnText: text === 'full' ? CLOSE[1] : 'EVENTS',
           evRow: { display: 'flex', alignItems: 'center', gap: mm(sz * 0.35) },
           evs: evRow(sz)
         });
+      }
+      // Turkish or Italian alone: the English lines go, and the Italian sentences, which begin with the verb, take a capital.
+      if (ONE) {
+        ['kEn', 'openEn', 'sentEn', 'evEn', 'sLabelEn', 'placeEn'].forEach((k) => { g[k] = Object.assign({}, g[k], { display: 'none' }); });
+        const cap = (s) => (IT ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+        g.sentTrText = cap(SENT[0]);
+        if (text === 'full') g.evTrText = cap(CLOSE[0]);
+        g.signs = g.signs.map((sg, i) => Object.assign({}, sg, { roleText: SIGNS[i][1] }));
       }
       if (BLANK) {
         Object.assign(g, { givenText: NB, given: writeLine(g.given, nameW * 0.8), hasSur: false, countryRow: hide, evRow: hide, showScores: false });

@@ -208,6 +208,7 @@ test('letters beyond J, S and R (D delegate, E data entry): the legend adds only
   const rows = badgeRows(p, w, acts);
   assert.deepEqual(rows.map((r) => r.slice(0, 3)), [['333', '–', 'E 1 D 2'], ['pyram', '–', 'J 1']]);
   assert.deepEqual(badgeLegend(rows), [['D', 'Delege', 'Delegate'], ['E', 'Veri girişi', 'Data entry']]);
+  assert.deepEqual(badgeLegend(rows, 'it-en'), [['D', 'Delegato', 'Delegate'], ['E', 'Inserimento dati', 'Data entry']]);
   assert.deepEqual(badgePerson(w.persons[0], w, acts, 'en').legend, []);
 });
 
@@ -279,6 +280,7 @@ test('dates without the year', () => {
   assert.deepEqual(badgeComp(w, 'en'), { name: 'Test 2026', d1: '31 OCT - 1 NOV', date: '31 OCT - 1 NOV' });
   assert.equal(dateRange('2026-10-31', 2, 'tr'), '31 EKİM - 1 KASIM');
   assert.equal(dateRange('2026-11-14', 1, 'en'), '14 NOV');
+  assert.equal(dateRange('2026-12-12', 2, 'it'), '12 - 13 DICEMBRE');
   assert.equal(dateRange('2026-11-14', 2, 'tr'), '14 - 15 KASIM');
 });
 

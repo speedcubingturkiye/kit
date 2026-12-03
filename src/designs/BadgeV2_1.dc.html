@@ -101,10 +101,10 @@ body{margin:0}
 </div>
 <div style="{{ g.legendRow }}">
 <sc-if value="{{ g.legendEn }}" hint-placeholder-val="{{ true }}">
-<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Hakem · Judge</span><span><b style="{{ g.legK }}">S</b>Karıştırıcı · Scrambler</span><span><b style="{{ g.legK }}">R</b>Taşıyıcı · Runner</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.both }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
+<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>{{ g.lJ2 }}</span><span><b style="{{ g.legK }}">S</b>{{ g.lS2 }}</span><span><b style="{{ g.legK }}">R</b>{{ g.lR2 }}</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.both }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
 </sc-if>
 <sc-if value="{{ g.legendTr }}" hint-placeholder-val="{{ false }}">
-<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Hakem</span><span><b style="{{ g.legK }}">S</b>Karıştırıcı</span><span><b style="{{ g.legK }}">R</b>Taşıyıcı</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.tr }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
+<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>{{ g.lJ }}</span><span><b style="{{ g.legK }}">S</b>{{ g.lS }}</span><span><b style="{{ g.legK }}">R</b>{{ g.lR }}</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.tr }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
 </sc-if>
 <sc-if value="{{ g.legendEnOnly }}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Judge</span><span><b style="{{ g.legK }}">S</b>Scrambler</span><span><b style="{{ g.legK }}">R</b>Runner</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.en }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
@@ -127,15 +127,31 @@ body{margin:0}
 </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"w":{"editor":"float","default":90,"min":40,"max":200,"step":1,"unit":"mm"},"h":{"editor":"float","default":120,"min":40,"max":200,"step":1,"unit":"mm"},"face":{"editor":"enum","options":["front","back"],"default":"front"},"pid":{"editor":"enum","options":["Yarışmacı","İlk yarışma · uzun isim","Yabancı yarışmacı","Delege","Organizatör","Görevli"],"default":"Yarışmacı"},"lang":{"editor":"enum","options":["en","tr-en"],"default":"en"},"$preview":{"width":341,"height":454}}'>
+<script type="text/x-dc" data-dc-script data-props='{"w":{"editor":"float","default":90,"min":40,"max":200,"step":1,"unit":"mm"},"h":{"editor":"float","default":120,"min":40,"max":200,"step":1,"unit":"mm"},"face":{"editor":"enum","options":["front","back"],"default":"front"},"pid":{"editor":"enum","options":["Yarışmacı","İlk yarışma · uzun isim","Yabancı yarışmacı","Delege","Organizatör","Görevli"],"default":"Yarışmacı"},"lang":{"editor":"enum","options":["en","tr-en","it-en","tr","it"],"default":"en"},"$preview":{"width":341,"height":454}}'>
 class Component extends DCLogic {
   renderVals() {
     const w = Number(this.props.w) || 90;
     const h = Number(this.props.h) || 120;
     const face = this.props.face === 'back' ? 'back' : 'front';
     const pid = this.props.pid || 'Yarışmacı';
-    // English-only is the default; lang="tr-en" keeps the bilingual Turkish/English labels.
-    const en = this.props.lang !== 'tr-en';
+    // English-only is the default; lang="tr-en" or "it-en" adds Turkish or Italian labels to the English ones, and
+    // "tr" or "it" has them alone, laid out as the English-only badge is.
+    const L2 = ['it-en', 'it'].indexOf(this.props.lang) >= 0 ? 'it' : ['tr-en', 'tr'].indexOf(this.props.lang) >= 0 ? 'tr' : '';
+    const en = !L2;
+    const one = this.props.lang === 'tr' || this.props.lang === 'it';
+    const single = en || one;
+    // The second language's words: role bands, the legend's three tasks, the back's headings and days, the QR caption.
+    const X = L2 === 'it' ? {
+      roles: { competitor: 'PARTECIPANTE', delegate: 'DELEGATO', organizer: 'ORGANIZZATORE', staff: 'STAFF' },
+      J: 'Giudice', S: 'Mischiatore', R: 'Corridore', ev: 'EVENTO', grp: 'GRUPPO', task: 'COMPITO', time: 'ORA', stn: 'POSTAZIONE',
+      days: ['DOMENICA', 'LUNEDÌ', 'MARTEDÌ', 'MERCOLEDÌ', 'GIOVEDÌ', 'VENERDÌ', 'SABATO'], live: 'Risultati live'
+    } : {
+      roles: null,
+      J: 'Hakem', S: 'Karıştırıcı', R: 'Taşıyıcı', ev: 'BRANŞ', grp: 'GRUP', task: 'GÖREV', time: 'SAAT', stn: 'MASA',
+      days: ['PAZAR', 'PAZARTESİ', 'SALI', 'ÇARŞAMBA', 'PERŞEMBE', 'CUMA', 'CUMARTESİ'], live: 'Canlı Sonuçlar'
+    };
+    // Both languages, once when they are the same word.
+    const two = (a, b) => (a === b ? a : a + ' · ' + b);
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const mm = (v) => (Math.round(v * 100) / 100) + 'mm';
     const fit = (t, avail, max, k) => clamp(avail / (Math.max(String(t).length, 1) * k), 1.6, max);
@@ -169,7 +185,7 @@ class Component extends DCLogic {
       'sq1': ['M183.986 450H50V316.013l183.027-49.042zm107.18 0h-82.332L250 296.365zM450 316.013V450H316.014L266.97 266.971zm-246.364-66.014L50 291.166v-82.333zM450 291.166l-153.634-41.167L450 208.833zm0-107.18-183.031 49.043L316.014 50H450zm-216.972 49.042L50 183.986V50h133.986zm16.971-29.394L208.834 50h82.332z', 'nonzero']
     };
     const EVN = { '333': '3x3', '222': '2x2', '444': '4x4', '555': '5x5', '333oh': '3x3 OH', 'clock': 'Clock', 'pyram': 'Pyraminx', 'skewb': 'Skewb', 'sq1': 'Square-1', '666': '6x6', '777': '7x7', '333bf': '3x3 BLD', '333fm': '3x3 FM', 'minx': 'Megaminx', '444bf': '4x4 BLD', '555bf': '5x5 BLD', '333mbf': '3x3 MBLD', 'fto': 'Face Turning Octahedron' };
-    const CN = en ? { TR: 'Türkiye', IT: 'Italy' } : { TR: 'Türkiye', IT: 'İtalya' };
+    const CN = en ? { TR: 'Türkiye', IT: 'Italy' } : L2 === 'it' ? { TR: 'Turchia', IT: 'Italia' } : { TR: 'Türkiye', IT: 'İtalya' };
     // The accent colour (props.accent, '#rrggbb') for the front band, SCTR red unless the kit picks another.
     const RED = /^#[0-9a-f]{6}$/i.test(this.props.accent || '') ? this.props.accent : '#e30a17';
     // Type on a colour is ink or white, whichever stands out more (WCAG contrast). Small type in the accent on white
@@ -215,6 +231,7 @@ class Component extends DCLogic {
       en: T.en.toLocaleUpperCase('en-US'), tr: T.tr ? T.tr.toLocaleUpperCase('tr-TR') : T.en.toLocaleUpperCase('en-US'),
       bg: T.bg, fg: inkOn(T.bg) ? '#1a1a1a' : '#ffffff', sub: inkOn(T.bg) ? '#3a3a3a' : '', rule: ''
     } : ROLES[P.role] || ROLES.competitor;
+    const R2 = L2 === 'it' ? (T ? R.en : X.roles[P.role] || R.en) : R.tr;
     const land = w > h;
     const s = Math.min(w, h);
     const tier = s < 60 ? 1 : (s < 85 ? 2 : 3);
@@ -262,7 +279,7 @@ class Component extends DCLogic {
     backRows.forEach((r) => { if (r.stage && !legendStages.some((x) => x.name === r.stage)) legendStages.push({ name: r.stage, color: r.stageColor }); });
     // Task letters other than J, S and R that this badge uses (props.person.legend: letter, Turkish, English); the
     // legend adds them after the three it always explains.
-    const legendExtra = (showTask ? P.legend || [] : []).map((x) => ({ k: x[0], tr: x[1], en: x[2], both: x[1] + ' · ' + x[2] }));
+    const legendExtra = (showTask ? P.legend || [] : []).map((x) => ({ k: x[0], tr: x[1], en: x[2], both: two(x[1], x[2]) }));
     const evs = blank ? [] : P.events || rows.filter((r) => !r.round && r.grp !== '–').map((r) => r.ev);
     // Events not drawn here take the kit's icon (props.icons: event id -> image URI), else the 3x3 one.
     const iconOf = (e) => ICON[e] || ((this.props.icons || {})[e] ? ['', 'nonzero', this.props.icons[e]] : ICON['333']);
@@ -274,9 +291,10 @@ class Component extends DCLogic {
       compName: COMP.name,
       dateText: COMP.date,
       numText: blank ? '' : idStr,
-      roleTrText: en ? R.en : R.tr,
+      roleTrText: en ? R.en : R2,
       roleEnText: R.en,
-      lang: en ? 'en' : 'tr'
+      lang: L2 || 'en',
+      lJ: X.J, lS: X.S, lR: X.R, lJ2: two(X.J, 'Judge'), lS2: two(X.S, 'Scrambler'), lR2: two(X.R, 'Runner')
     };
 
     if (face === 'front') {
@@ -398,7 +416,7 @@ class Component extends DCLogic {
         const numSize = Math.min(clamp(rH * 0.62, 7, 15), (rH - 5.7 - clamp(rH * 0.12, 1.8, 2.8) * 0.855) / 0.785);
         const numW = numSize * 0.64 * idStr.length + 1;
         const roleAvail = g.showNum ? w - 2 * m - numW - 4 : w - 2 * m;
-        const trSize = fit(en ? R.en : R.tr, roleAvail, rH * 0.27 * grow, 0.9);
+        const trSize = fit(en ? R.en : R2, roleAvail, rH * 0.27 * grow, 0.9);
         const enSize = Math.min(trSize * 0.62, fit(R.en, roleAvail, rH * 0.17 * grow, 0.78));
         g.roleBox = { flex: 'none', height: mm(rH), boxSizing: 'border-box', background: R.bg, color: R.fg, borderTop: R.rule ? '1.2mm solid ' + R.rule : 'none', padding: '0 ' + mm(m), display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: g.showNum ? 'space-between' : 'center', gap: mm(3) };
         g.roleText = Object.assign({ display: 'flex', flexDirection: 'column', gap: mm(enSize * 0.35), minWidth: 0 }, g.showNum ? {} : { alignItems: 'center' });
@@ -410,7 +428,7 @@ class Component extends DCLogic {
       } else {
         const inner = rW - 2 * Math.max(m * 0.7, 3);
         const numSize = Math.min(fit(idStr, inner, clamp(rW * 0.5, 9, 22), 0.64), (h - bandH) * 0.45);
-        const trSize = fit(en ? R.en : R.tr, inner, rW * 0.13 * grow, 0.9);
+        const trSize = fit(en ? R.en : R2, inner, rW * 0.13 * grow, 0.9);
         const enSize = Math.min(trSize * 0.65, fit(R.en, inner, rW * 0.09 * grow, 0.78));
         g.roleBox = { flex: 'none', width: mm(rW), boxSizing: 'border-box', background: R.bg, color: R.fg, borderLeft: R.rule ? '1.2mm solid ' + R.rule : 'none', padding: mm(m * 0.8) + ' ' + mm(Math.max(m * 0.7, 3)), display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: g.showNum ? 'space-between' : 'center' };
         g.roleText = { display: 'flex', flexDirection: 'column', gap: mm(enSize * 0.35), minWidth: 0, alignItems: 'center' };
@@ -428,8 +446,8 @@ class Component extends DCLogic {
       g.roleTr = Object.assign({}, g.roleTr, { marginTop: mm(-fs(g.roleTr) * 0.145) });
       g.roleEn = Object.assign({}, g.roleEn, { marginBottom: mm(-fs(g.roleEn) * 0.165) });
       // English-only: one role line, its baseline pulled to the box edge like the English line it replaces.
-      // A title without Turkish words keeps one line on bilingual badges too.
-      if (en || (T && !T.tr)) {
+      // A role or title the same in both languages keeps one line on bilingual badges too.
+      if (single || R2 === R.en) {
         g.roleEn = Object.assign({}, g.roleEn, { display: 'none' });
         g.roleTr = Object.assign({}, g.roleTr, { marginBottom: mm(-fs(g.roleTr) * 0.165), marginLeft: land || !g.showNum ? 0 : mm(-fs(g.roleTr) * lsbOf(R.en)) });
       }
@@ -457,13 +475,13 @@ class Component extends DCLogic {
       const qr = land ? Math.min(clamp(s * 0.26, 14, 24), rW - 1.4 * m) : clamp(s * 0.19, 13, 21);
       const padR = sideRow ? m * 0.7 : m;
       const tableW = (sideRow ? w - rW : w) - m - padR;
-      const legendChars = (showLetters ? (en ? 30 : showQR ? 62 : 33) : 0) + legendExtra.reduce((n, x) => n + 3 + (en ? x.en : showQR ? x.both : x.tr).length, 0) + legendStages.reduce((n, x) => n + 3 + x.name.length, 0);
+      const legendChars = (showLetters ? [['Judge', X.J], ['Scrambler', X.S], ['Runner', X.R]].reduce((n, [e, x]) => n + 3 + (en ? e : showQR && !one ? two(x, e) : x).length, 0) : 0) + legendExtra.reduce((n, x) => n + 3 + (en ? x.en : showQR && !one ? x.both : x.tr).length, 0) + legendStages.reduce((n, x) => n + 3 + x.name.length, 0);
       const lsFit = Math.max(1.6, Math.min(ls, (tableW * 1.9) / (legendChars * 0.55)));
       // Flex-wrap breaks the legend between items only: a letter (weight 800) or a dot, its margin and the words
       // (weight 400, within 0.98 of the weight-600 widths), 2.4 mm apart. It takes the lines that wrapping needs, or
       // the estimate's if more.
-      const legendItems = (showLetters ? [['J', en ? 'Judge' : showQR ? 'Hakem · Judge' : 'Hakem'], ['S', en ? 'Scrambler' : showQR ? 'Karıştırıcı · Scrambler' : 'Karıştırıcı'],
-        ['R', en ? 'Runner' : showQR ? 'Taşıyıcı · Runner' : 'Taşıyıcı']] : []).concat(legendExtra.map((x) => [x.k, en ? x.en : showQR ? x.both : x.tr]))
+      const legendItems = (showLetters ? [['J', en ? 'Judge' : showQR && !one ? two(X.J, 'Judge') : X.J], ['S', en ? 'Scrambler' : showQR && !one ? two(X.S, 'Scrambler') : X.S],
+        ['R', en ? 'Runner' : showQR && !one ? two(X.R, 'Runner') : X.R]] : []).concat(legendExtra.map((x) => [x.k, en ? x.en : showQR && !one ? x.both : x.tr]))
         .map(([k, x]) => tw(k, W800) + 0.45 + tw(x, W600) * 0.98).concat(legendStages.map((x) => 1.2 + tw(x.name, W600) * 0.98));
       const wrapLines = legendItems.reduce((a, iw) => (a.x + 2.4 + iw * lsFit > tableW ? { n: a.n + 1, x: iw * lsFit } : { n: a.n, x: a.x + 2.4 + iw * lsFit }), { n: 0, x: Infinity }).n;
       const legendLines = Math.max(Math.ceil((legendChars * 0.55 * lsFit) / tableW), wrapLines);
@@ -482,7 +500,7 @@ class Component extends DCLogic {
       // do not fit one table even at the smallest row height (2.8 mm). The kit can ask for one table (props.split
       // 'one') or two (props.split 'two').
       const split = this.props.split === 'two' ? items.length > 1 : this.props.split !== 'one'
-        && ((!showQR && land && items.length > 5) || (items.length + (tier >= 2 && !en ? 1.9 : 1.15)) * 2.8 > tableH);
+        && ((!showQR && land && items.length > 5) || (items.length + (tier >= 2 && !single ? 1.9 : 1.15)) * 2.8 > tableH);
       if (split) {
         let half = Math.ceil(items.length / 2);
         // A day heading does not end a column, and the second column repeats the day it starts in.
@@ -495,7 +513,7 @@ class Component extends DCLogic {
       const gw = (tableW - (gc - 1) * 3) / gc;
       const perGroup = Math.max(1, ...groups.map((x) => x.length));
       const showEn = tier >= 2;
-      const headU = showEn && !en ? 1.9 : 1.15;
+      const headU = showEn && !single ? 1.9 : 1.15;
       // The rows share the table's height, up to the size's own row height. 2.8 mm only decides the split: one table on
       // request, or two that still do not fit (many later rounds on a small card), take lower rows.
       const rowH = Math.min(clamp(s * 0.1, 4.4, 8.6), tableH / (perGroup + headU));
@@ -523,10 +541,11 @@ class Component extends DCLogic {
       // line too, at 78%). When the task lists need more than the heading and the usual gap, every gap grows to
       // theirs while the event column has room for it, so the gaps stay equal; else the task column alone grows.
       const HW = { EVENT: 4.159, GROUP: 4.477, STATION: 5.302, TASK: 3.208, TIME: 3.009, 'BRANŞ': 4.316, GRUP: 3.51, 'GÖREV': 4.422, MASA: 3.568, SAAT: 3.205 };
-      const headW = (tr, enT) => Math.max(HW[en ? enT : tr], showEn && !en ? HW[enT] * 0.78 : 0) * hTr0;
+      const hw = (t) => (HW[t] != null ? HW[t] : tw(t, W800) * HW.EVENT / tw('EVENT', W800));
+      const headW = (tr, enT) => Math.max(hw(en ? enT : tr), showEn && !single ? HW[enT] * 0.78 : 0) * hTr0;
       const taskNeed = showTask ? Math.min((taskW + 0.3) * rf0, gw * 0.3) : 0;
-      const othersFor = (gap) => [headW('GRUP', 'GROUP') + gap, hasStation ? headW('MASA', 'STATION') + gap : 0,
-        showTask ? Math.max(headW('GÖREV', 'TASK') + gap, taskNeed) : 0];
+      const othersFor = (gap) => [headW(X.grp, 'GROUP') + gap, hasStation ? headW(X.stn, 'STATION') + gap : 0,
+        showTask ? Math.max(headW(X.task, 'TASK') + gap, taskNeed) : 0];
       // A later round's row names it after the event: R2, R3, or Final for the last.
       // An attempt's number follows (Fewest Moves #2).
       const roundOf = (r) => (!r.round ? '' : r.round === 'f' ? ' Final' : ' R' + r.round) + (r.attempt ? ' #' + r.attempt : '');
@@ -534,13 +553,13 @@ class Component extends DCLogic {
       // With times, stages or stations a narrow table can leave the event column less than its heading (110% wide,
       // 0.08em apart) and the short event names need. The text, the icons and the columns then shrink together.
       const evNeed = Math.max(rowH * 0.6 + rf0 * (hasStage && !hasTime ? 1.55 : 0.5) + rf0 * 0.85 * Math.max(...backRows.filter((r) => !r.name).map((r) => tw((SHORT[r.ev] || EVN[r.ev] || r.ev) + roundOf(r), W600))),
-        (tw(en ? 'EVENT' : 'BRANŞ', W800) * 1.1 + 0.4) * hTr0);
+        (tw(en ? 'EVENT' : X.ev, W800) * 1.1 + 0.4) * hTr0);
       // Filled rows (below) keep their text 0.4 em off the fill's edges, and the header and day lines keep in line.
       const fill = this.props.rowFill;
       const pad = fill === 'zebra' || fill === 'stage' || allMode ? rf0 * 0.4 : 0;
       const gi = gw - 2 * pad;
       const gap0 = hTr0 * 1.6;
-      const gapEq = Math.max(gap0, taskNeed - headW('GÖREV', 'TASK'));
+      const gapEq = Math.max(gap0, taskNeed - headW(X.task, 'TASK'));
       const others = othersFor(gi - timeCol(false) - othersFor(gapEq).reduce((a, b) => a + b, 0) >= evNeed ? gapEq : gap0);
       const kOf = (range) => (hasTime || hasStage || hasStation ? Math.min(1, gi / ([timeCol(range)].concat(others).reduce((a, b) => a + b, 0) + evNeed)) : 1);
       const showRange = ranged && kOf(true) >= kOf(false) * 0.85;
@@ -631,23 +650,22 @@ class Component extends DCLogic {
         : { flex: 'none', width: mm(rf * 0.7), height: mm(rf * 0.7), borderRadius: '50%' };
       const dayRowStyle = { display: 'flex', alignItems: 'flex-end', height: mm(rowH), boxSizing: 'border-box', paddingBottom: mm(rowH * 0.14), borderBottom: '0.25mm solid #e2e2e0', fontSize: mm(hTr), lineHeight: 1, fontWeight: 700, letterSpacing: '0.08em', color: '#555555', whiteSpace: 'nowrap' };
       if (pad) Object.assign(dayRowStyle, { paddingLeft: mm(pad), paddingRight: mm(pad) });
-      const DAYS_TR = ['PAZAR', 'PAZARTESİ', 'SALI', 'ÇARŞAMBA', 'PERŞEMBE', 'CUMA', 'CUMARTESİ'];
       const DAYS_EN = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-      const dayLabel = (d) => { const k = new Date(d + 'T12:00:00Z').getUTCDay(); return en ? DAYS_EN[k] : showEn ? DAYS_TR[k] + ' · ' + DAYS_EN[k] : DAYS_TR[k]; };
+      const dayLabel = (d) => { const k = new Date(d + 'T12:00:00Z').getUTCDay(); return en ? DAYS_EN[k] : showEn && !one ? X.days[k] + ' · ' + DAYS_EN[k] : X.days[k]; };
       g.tGroups = groups.map((list) => ({
         box: { width: mm(gw), flex: 'none', display: 'flex', flexDirection: 'column' },
         head: headStyle,
         hEv: hEv,
         hC: hC,
         hEn: hEn,
-        en: showEn && !en,
-        hEvT: en ? 'EVENT' : 'BRANŞ',
-        hGrpT: en ? 'GROUP' : 'GRUP',
-        hTaskT: en ? 'TASK' : 'GÖREV',
+        en: showEn && !single,
+        hEvT: en ? 'EVENT' : X.ev,
+        hGrpT: en ? 'GROUP' : X.grp,
+        hTaskT: en ? 'TASK' : X.task,
         hasTime: hasTime,
-        hTimeT: en ? 'TIME' : 'SAAT',
+        hTimeT: en ? 'TIME' : X.time,
         hasStation: hasStation,
-        hStnT: en ? 'STATION' : 'MASA',
+        hStnT: en ? 'STATION' : X.stn,
         showTask: showTask,
         rows: list.map((r) => (r.heading ? {
           isDay: true,
@@ -679,8 +697,8 @@ class Component extends DCLogic {
         }))
       }));
 
-      g.legendEn = showEn && !en;
-      g.legendTr = !showEn && !en;
+      g.legendEn = showEn && !single;
+      g.legendTr = (!showEn || one) && !en;
       g.legendEnOnly = en;
       g.legendExtra = legendExtra;
       g.legendStages = legendStages.map((x) => ({ name: x.name, dot: { display: 'inline-block', width: mm(lsFit * 0.75), height: mm(lsFit * 0.75), borderRadius: '50%', marginRight: mm(lsFit * 0.45), background: x.color } }));
@@ -715,8 +733,8 @@ class Component extends DCLogic {
       g.qrStyle = { display: 'block', width: mm(qr), height: mm(qr) };
       g.qrCap = { display: 'flex', flexDirection: 'column', gap: mm(0.2) };
       g.capTr = { fontSize: mm(ls * 0.95), lineHeight: 1.15, fontWeight: 700 };
-      g.capEn = { fontSize: mm(ls * 0.8), lineHeight: 1.15, fontWeight: 600, color: '#555555', display: en || this.props.qrCaption ? 'none' : 'block' };
-      g.capTrText = this.props.qrCaption || (en ? 'Live Results' : 'Canlı Sonuçlar');
+      g.capEn = { fontSize: mm(ls * 0.8), lineHeight: 1.15, fontWeight: 600, color: '#555555', display: single || this.props.qrCaption ? 'none' : 'block' };
+      g.capTrText = this.props.qrCaption || (en ? 'Live Results' : X.live);
       // A caption of the kit's own wraps under the QR, two lines at most.
       if (this.props.qrCaption) {
         g.qrCap = Object.assign({}, g.qrCap, { maxWidth: mm(sideRow ? rW - 1.4 * m : w - 2 * m - sctrW - L * 1.35 - m * 0.6), overflowWrap: 'anywhere' });

@@ -3,7 +3,11 @@
 import { TASK_LETTER, TEXT, countryName } from './i18n.ts';
 import { TASKS, attemptNo, dayOf, roleOf, roundNo, scheduleOf, type ActivityInfo, type Person, type Task, type Wcif } from './wcif.ts';
 
-export type BadgeLang = 'en' | 'tr-en';
+// English, English with Turkish or Italian, or Turkish or Italian alone.
+export type BadgeLang = 'en' | 'tr-en' | 'it-en' | 'tr' | 'it';
+// The badge's language besides English, and the locale of its country names and dates.
+const second = (lang: BadgeLang) => (lang === 'it-en' || lang === 'it' ? 'it' : 'tr');
+const locale = (lang: BadgeLang) => (lang === 'en' ? 'en' : second(lang));
 // On badges that list every group (allGroupRows), also whether the row is the person's ('1' or '0', else '') and, for
 // a break or another activity outside the events, its name (the event is then ''). In Fewest Moves and Multi-Blind, a
 // group's row is for one attempt, its number last.
@@ -237,21 +241,22 @@ export function allGroupRows(p: Person, w: Wcif, { times = false, startsOnly = f
   });
 }
 
-// The task letters on a badge besides J, S and R, which every badge legend explains, as [letter, Turkish, English]
+// The task letters on a badge besides J, S and R, which every badge legend explains, as [letter, the second language's
+// word (Turkish unless Italian is asked for), English]
 // in the letters' fixed order.
-export function badgeLegend(rows: BadgeRow[]): [string, string, string][] {
+export function badgeLegend(rows: BadgeRow[], lang: BadgeLang = 'tr-en'): [string, string, string][] {
   const used = new Set(rows.flatMap((r) => r[2].split(' ').filter((x) => /^[A-Z]$/.test(x))));
   return (Object.keys(TASK_LETTER) as Task[])
     .filter((t) => t !== 'judge' && t !== 'scrambler' && t !== 'runner' && used.has(TASK_LETTER[t]))
-    .map((t) => [TASK_LETTER[t], TEXT.tr.tasks[t], TEXT.en.tasks[t]]);
+    .map((t) => [TASK_LETTER[t], TEXT[second(lang)].tasks[t], TEXT.en.tasks[t]]);
 }
 
 // flag: an image URI for the country's flag; the designs draw Türkiye's and Italy's themselves.
 export function badgePerson(p: Person, w: Wcif, activities: Map<number, ActivityInfo>, lang: BadgeLang, flag = '', options: BadgeOptions = {}): BadgePerson {
   const role = roleOf(p);
   const rows = options.allGroups ? allGroupRows(p, w, options) : badgeRows(p, w, activities, options);
-  const legend = badgeLegend(rows);
-  if (options.allGroups && rows.some((r) => r[2].split(' ').includes('C'))) legend.unshift(['C', TEXT.tr.roles.competitor, TEXT.en.roles.competitor]);
+  const legend = badgeLegend(rows, lang);
+  if (options.allGroups && rows.some((r) => r[2].split(' ').includes('C'))) legend.unshift(['C', TEXT[second(lang)].roles.competitor, TEXT.en.roles.competitor]);
   return {
     name: p.name,
     // The WCIF gives a local name in brackets after the name, e.g. 'Parsa Askari Rad (پارسا عسکری راد)'.
@@ -259,7 +264,7 @@ export function badgePerson(p: Person, w: Wcif, activities: Map<number, Activity
     wcaId: p.wcaId ?? '',
     id: p.registrantId == null ? '' : String(p.registrantId),
     country: p.countryIso2,
-    countryName: countryName(p.countryIso2, lang === 'en' ? 'en' : 'tr'),
+    countryName: countryName(p.countryIso2, locale(lang)),
     flag,
     // The designs have no trainee band; trainee delegates wear the delegate's.
     role: role === 'trainee-delegate' ? 'delegate' : role,
@@ -286,13 +291,13 @@ export function blankBadgePerson(w: Wcif, activities: Map<number, ActivityInfo>,
 
 // Badge A reads the date as d1, badge B as date.
 export function badgeComp(w: Wcif, lang: BadgeLang) {
-  const d = dateRange(w.schedule.startDate, w.schedule.numberOfDays, lang === 'en' ? 'en' : 'tr');
+  const d = dateRange(w.schedule.startDate, w.schedule.numberOfDays, locale(lang));
   return { name: w.name, d1: d, date: d };
 }
 
 // '14 NOV', '14 - 15 NOV', '31 OCT - 1 NOV'; in Turkish with full month names, '31 EKİM - 1 KASIM'. No year: the
 // competition name carries it. The certificates spell English months in full too ('31 OCTOBER - 1 NOVEMBER').
-export function dateRange(start: string, days: number, locale: 'en' | 'tr', months: 'short' | 'long' = locale === 'en' ? 'short' : 'long'): string {
+export function dateRange(start: string, days: number, locale: 'en' | 'tr' | 'it', months: 'short' | 'long' = locale === 'en' ? 'short' : 'long'): string {
   const first = new Date(`${start}T00:00:00Z`);
   const last = new Date(first.getTime() + (Math.max(days, 1) - 1) * 86_400_000);
   const fmt = new Intl.DateTimeFormat(locale, { month: months, timeZone: 'UTC' });

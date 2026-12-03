@@ -31,16 +31,17 @@ export type Cert = {
 };
 
 // The dates as the certificates write them: '31 OCTOBER - 1 NOVEMBER 2026', without the year next to the city, and
-// the last day for a dated signature line, '1 November 2026'. The city comes from the WCA API ('' if unknown).
-export function certComp(w: Wcif, city: string): CertComp {
+// the last day for a dated signature line, '1 November 2026'. The city comes from the WCA API ('' if unknown). A
+// certificate in Turkish or Italian alone has its dates in that language.
+export function certComp(w: Wcif, city: string, locale: 'en' | 'tr' | 'it' = 'en'): CertComp {
   const { startDate, numberOfDays } = w.schedule;
-  const dateShort = dateRange(startDate, numberOfDays, 'en', 'long');
+  const dateShort = dateRange(startDate, numberOfDays, locale, 'long');
   const last = new Date(Date.parse(`${startDate}T00:00:00Z`) + (Math.max(numberOfDays, 1) - 1) * 86_400_000);
   return {
     name: w.name,
     date: `${dateShort} ${last.getUTCFullYear()}`,
     dateShort,
-    day: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(last),
+    day: new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(last),
     city: city.toLocaleUpperCase('en'),
   };
 }

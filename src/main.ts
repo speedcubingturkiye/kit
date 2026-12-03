@@ -22,8 +22,9 @@ const el = (tag: string, cls?: string, text?: string) => {
   return e;
 };
 
-// Badge designs A and B from the design canvas, and the card sizes in mm (portrait width, height).
-const DESIGNS = { A: badgeA, B: badgeB };
+// Badge designs from the design canvas, A the one SCTR uses (the canvas's B), and the card sizes in mm (portrait
+// width, height).
+const DESIGNS = { A: badgeB, B: badgeA };
 const SIZES: Record<string, [number, number]> = {
   '9x12': [90, 120],
   '11x15': [110, 150],
@@ -55,7 +56,7 @@ async function loadFlags() {
 }
 
 let lang: Lang = 'tr';
-try { if (localStorage.getItem('kit.lang') === 'en') lang = 'en'; } catch { /* storage blocked: keep Turkish */ }
+try { const l = localStorage.getItem('kit.lang'); if (l === 'en' || l === 'it') lang = l; } catch { /* storage blocked: keep Turkish */ }
 let wcif: Wcif | null = null;
 let scoretaking: string | null = null;
 let city = '';
@@ -80,12 +81,14 @@ const SCTR_RED = '#e30a17';
 const ROLE_COLORS = { competitor: '#1a1a1a', delegate: SCTR_RED, organizer: '#f4f4f2', staff: '#f4f4f2' };
 type StripRole = keyof typeof ROLE_COLORS;
 const STRIP_ROLES = Object.keys(ROLE_COLORS) as StripRole[];
-const rk = (query.get('rk') ?? '').split('-');
-const badge = {
+// The badge options from a URL's query; what it leaves out takes its default.
+const badgeFrom = (query: URLSearchParams) => {
+  const rk = (query.get('rk') ?? '').split('-');
+  return {
   design: (query.get('d') === 'B' ? 'B' : 'A') as keyof typeof DESIGNS,
   size: (query.get('s') ?? '') in SIZES ? (query.get('s') as string) : '9x12',
   land: query.get('o') === 'l',
-  lang: (query.get('l') === 'tr-en' ? 'tr-en' : 'en') as BadgeLang,
+  lang: (['tr-en', 'it-en', 'tr', 'it'].includes(query.get('l') ?? '') ? query.get('l') : 'en') as BadgeLang,
   // Badgifier's options. Times (their starts alone if asked), stages and stations on the back, events the person only
   // works in left off, and local names: off unless ticked. The task column, the front's number and the QR: on unless
   // unticked. The QR's link and caption may be the organiser's own.
@@ -104,10 +107,11 @@ const badge = {
   qrText: query.get('qt') ?? '',
   // The back's schedule as one table or two side by side; '' leaves it to the design (two when one does not fit).
   split: (['one', 'two'].includes(query.get('tb') ?? '') ? query.get('tb') : '') as '' | 'one' | 'two',
-  // The back's rows plain (stage dots when stages are shown), every other one grey, or tinted with their stage.
-  rowFill: (['zebra', 'stage'].includes(query.get('rf') ?? '') ? query.get('rf') : '') as '' | 'zebra' | 'stage',
-  // Room for a punch hole at the top centre, on unless unticked (cards in a sleeve need none).
-  hole: query.get('h') !== '0',
+  // The back's rows plain (stage dots when stages are shown, URL rf=none), every other one grey, or tinted with their
+  // stage.
+  rowFill: (query.get('rf') === 'none' ? '' : query.get('rf') === 'stage' ? 'stage' : 'zebra') as '' | 'zebra' | 'stage',
+  // Room for a punch hole at the top centre, off unless ticked (cards in a sleeve need none).
+  hole: query.get('h') === '1',
   // On A6 and A7 sheets: the cut lines between the people, on unless unticked, and a last page of the lines alone, to
   // print on the sheets' backs and cut from there, leaving the badges clean (off unless ticked).
   cuts: query.get('cut') !== '0',
@@ -124,23 +128,29 @@ const badge = {
   titles: query.getAll('ut').map(titleOf).filter((x): x is BadgeTitle => !!x),
   roles: Object.fromEntries(STRIP_ROLES.map((k, i) =>
     [k, /^[0-9a-f]{6}$/i.test(rk[i] ?? '') ? `#${rk[i].toLowerCase()}` : ROLE_COLORS[k]])) as Record<StripRole, string>,
+  };
 };
+const badge = badgeFrom(query);
 type BadgeFlag = 'times' | 'startsOnly' | 'stages' | 'stations' | 'hideStaffOnly' | 'localNames' | 'tasks' | 'number' | 'qr' | 'hole' | 'cuts' | 'cutPage' | 'a4';
 // Certificate designs: the outer one draws the page (ground, frame, bands), the inner one writes on it; any of A-E
 // goes with any. event narrows the preview and the print to one event ('' for all).
-const CERT_DESIGNS = ['A', 'B', 'C', 'D', 'E'] as const;
-type CertDesign = (typeof CERT_DESIGNS)[number];
-const certDesignOf = (v: string | null, d: CertDesign) => CERT_DESIGNS.find((k) => k === v) ?? d;
+// The page lists them A-F; each is a design of the canvas's A-E with its own touch: outer A and B are the canvas's B
+// with its frame a thin line or a band, inner D and E the canvas's C with its capitals normal width or condensed.
+const CERT_OUTERS = { A: ['B', 'line'], B: ['B', 'band'], C: ['A', 'band'], D: ['C', 'band'], E: ['D', 'band'], F: ['E', 'band'] } as const;
+const CERT_INNERS = { A: ['D', 'condensed'], B: ['B', 'condensed'], C: ['A', 'condensed'], D: ['C', 'normal'], E: ['C', 'condensed'], F: ['E', 'condensed'] } as const;
+type CertDesign = keyof typeof CERT_OUTERS;
+const CERT_DESIGNS = Object.keys(CERT_OUTERS) as CertDesign[];
+const certDesignOf = (v: string | null) => CERT_DESIGNS.find((k) => k === v) ?? 'A';
+// SCTR's certificate, outer A and inner A with inner C's sentence and language as they come, is the default.
+const certDefaults = (o: { outer: CertDesign; inner: CertDesign; text: 'short' | 'none' | 'full'; certLang: string }) =>
+  o.outer === 'A' && o.inner === 'A' && o.text === 'short' && o.certLang === 'en';
 const certOpts = {
   // Podium certificates, or participation ones for every competitor (URL ck=part).
   kind: (query.get('ck') === 'part' ? 'part' : 'podium') as 'podium' | 'part',
-  outer: certDesignOf(query.get('out'), 'C'), inner: certDesignOf(query.get('in'), 'B'), event: query.get('ev') ?? '',
-  // Each design's own touches: B's outer frame as a band or a thin line on white, C's capitals condensed or
-  // normal width, and inner A's sentence and language.
-  border: query.get('cb') === 'line' ? 'line' : 'band',
-  letters: query.get('cl') === 'normal' ? 'normal' : 'condensed',
+  outer: certDesignOf(query.get('out')), inner: certDesignOf(query.get('in')), event: query.get('ev') ?? '',
+  // Inner C's sentence and language.
   text: (['none', 'full'].includes(query.get('ct') ?? '') ? query.get('ct') : 'short') as 'short' | 'none' | 'full',
-  certLang: query.get('cg') === 'tr-en' ? 'tr-en' : 'en',
+  certLang: ['tr-en', 'it-en', 'tr', 'it'].includes(query.get('cg') ?? '') ? query.get('cg')! : 'en',
   // Blank participation certificates after everyone's, to fill in by hand (URL cbl, their number).
   blanks: Math.min(MAX_BLANKS, Math.max(0, Math.floor(Number(query.get('cbl')) || 0))),
 };
@@ -158,8 +168,8 @@ const brand = {
 };
 // The certificate design's props for one certificate.
 const certProps = (cert: Cert) => ({
-  outer: certOpts.outer, inner: certOpts.inner, cert,
-  border: certOpts.border, letters: certOpts.letters, text: certOpts.text, lang: certOpts.certLang,
+  outer: CERT_OUTERS[certOpts.outer][0], inner: CERT_INNERS[certOpts.inner][0], cert,
+  border: CERT_OUTERS[certOpts.outer][1], letters: CERT_INNERS[certOpts.inner][1], text: certOpts.text, lang: certOpts.certLang,
   accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop,
 });
 let statusKey: { key: keyof typeof TEXT.tr; status?: string } | null = null;
@@ -184,10 +194,8 @@ function syncUrl() {
     q.set('out', certOpts.outer);
     q.set('in', certOpts.inner);
     if (certOpts.event) q.set('ev', certOpts.event);
-    if (certOpts.border === 'line') q.set('cb', 'line');
-    if (certOpts.letters === 'normal') q.set('cl', 'normal');
     if (certOpts.text !== 'short') q.set('ct', certOpts.text);
-    if (certOpts.certLang === 'tr-en') q.set('cg', 'tr-en');
+    if (certOpts.certLang !== 'en') q.set('cg', certOpts.certLang);
     if (certOpts.blanks) q.set('cbl', String(certOpts.blanks));
   }
   if (view === 'badges') {
@@ -209,8 +217,8 @@ function syncUrl() {
     if (badge.qrLink) q.set('ql', badge.qrLink);
     if (badge.qrText) q.set('qt', badge.qrText);
     if (badge.split) q.set('tb', badge.split);
-    if (badge.rowFill) q.set('rf', badge.rowFill);
-    if (!badge.hole) q.set('h', '0');
+    if (badge.rowFill !== 'zebra') q.set('rf', badge.rowFill || 'none');
+    if (badge.hole) q.set('h', '1');
     if (!badge.cuts) q.set('cut', '0');
     if (badge.cutPage) q.set('cutp', '1');
     if (badge.a4) q.set('a4', '1');
@@ -255,6 +263,7 @@ async function loadById(id: string) {
     podiums = null;
     signPick = null;
     loadedAt = new Date();
+    refreshFailed = false;
     setStatus(null);
     syncUrl();
   } catch (e) {
@@ -267,6 +276,30 @@ async function loadById(id: string) {
   render();
 }
 
+const time = (d: Date) => d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+
+// Refresh, for every view: the WCIF and the competition's details anew, keeping the options and the preview's place.
+// The podiums are read again too, from WCA Live or the posted results when the certificates are next shown.
+let refreshing = false;
+let refreshFailed = false;
+async function refresh() {
+  if (!wcif || refreshing) return;
+  refreshing = true;
+  render();
+  try {
+    const [w, info] = await Promise.all([fetchPublicWcif(wcif.id), fetchCompetitionInfo(wcif.id)]);
+    wcif = w;
+    ({ scoretaking, city, resultsPosted } = info);
+    podiums = null;
+    loadedAt = new Date();
+    refreshFailed = false;
+  } catch {
+    refreshFailed = true;
+  }
+  refreshing = false;
+  render();
+}
+
 async function loadFile(file: File) {
   try {
     wcif = parseWcif(await file.text());
@@ -275,6 +308,7 @@ async function loadFile(file: File) {
     podiums = null;
     signPick = null;
     loadedAt = new Date();
+    refreshFailed = false;
     setStatus(null);
     ({ scoretaking, city, resultsPosted } = await fetchCompetitionInfo(wcif.id));
   } catch {
@@ -287,6 +321,7 @@ function render() {
   const out = $('out');
   out.replaceChildren();
   if (!wcif) {
+    document.body.classList.remove('split');
     out.append(el('p', 'empty', t('empty')));
     return;
   }
@@ -299,7 +334,14 @@ function render() {
     fill(t('days'), { n: w.schedule.numberOfDays }),
     fill(t('people'), { n: people.length }),
     `WCIF ${w.formatVersion}`,
+    fill(t('wcifAt'), { time: time(loadedAt) }),
   ].join(' · ')));
+  const again = el('button', 'refresh-btn', t(refreshing ? 'refreshing' : 'refresh'));
+  again.setAttribute('type', 'button');
+  again.toggleAttribute('disabled', refreshing);
+  again.addEventListener('click', refresh);
+  head.querySelector('.meta')!.append(' ', again);
+  if (refreshFailed) head.append(el('p', 'status', t('refreshError')));
   const views = el('div', 'views');
   const label = { people: 'viewPeople', badges: 'viewBadges', certificates: 'viewCertificates' } as const;
   for (const v of VIEWS) {
@@ -309,22 +351,21 @@ function render() {
     b.addEventListener('click', () => { view = v; syncUrl(); render(); });
     views.append(b);
   }
+  document.body.classList.add('split');
   out.append(head, views, ...(view === 'people' ? peopleTable(w, people) : view === 'badges' ? badgeView(w, people) : certView(w)));
 }
 
 // Certificates for every place of each finished final, one at a time in the preview; the print button makes them
 // all, or one event's. Below, every final with its state and top three. WCA Live competitions are read live from WCA
-// Live (the WCIF trails it until the next sync); for the others the WCIF is current, so a refresh reloads it. Once the
-// results are posted, the podiums come from them.
+// Live (the WCIF trails it until the next sync); for the others the WCIF is current. Once the results are posted, the
+// podiums come from them. The page's refresh reads them all again.
 function certView(w: Wcif) {
   let cur = w;
   let certs: Cert[] = [];
   const meta = el('p', 'hint');
   const list = el('div', 'podiums');
   // The finals' states, which participation certificates do not need.
-  const finals = [el('h3', 'finals', t('finals')), list];
-  const refresh = el('button', 'go', t('refresh'));
-  refresh.setAttribute('type', 'button');
+  const finals = section('finals', t('finals'), list);
   const go = el('button', 'go', t('print'));
   go.setAttribute('type', 'button');
   go.addEventListener('click', () => printCertificates(cur, certs));
@@ -334,6 +375,7 @@ function certView(w: Wcif) {
   Object.assign(preview.dataset, { w: '297', h: '210', ph: '520' });
   previewFit.disconnect();
   previewFit.observe(preview);
+  previewFit.observe(notes);
   const pick = document.createElement('select');
   pick.id = 'preview-pick';
   const count = el('span', 'count');
@@ -344,16 +386,18 @@ function certView(w: Wcif) {
   // The organiser's line: theirs, or the name of whoever signs on their behalf, with whom they sign for.
   const organizerSign = (o: string): Sign => {
     const by = signs.behalf[o]?.trim();
-    return by ? [by, `ON BEHALF OF ${o.toLocaleUpperCase('en')}`, `${o.toLocaleUpperCase('tr')} ADINA`] : [o, 'ORGANIZER'];
+    return by ? [by, `ON BEHALF OF ${o.toLocaleUpperCase('en')}`,
+      certOpts.certLang.startsWith('it') ? `PER CONTO DI ${o.toLocaleUpperCase('it')}` : `${o.toLocaleUpperCase('tr')} ADINA`] : [o, 'ORGANIZER'];
   };
   const signsFor = (event: string): Sign[] => {
     const own = signs.byEvent[event] ?? {};
     return [[own.delegate ?? signs.delegate, 'WCA DELEGATE'], organizerSign(own.organizer ?? signs.organizer)];
   };
   const names = (people: string[]): [string, string][] => [...people.map((n): [string, string] => [n, n]), ['', '—']];
-  const time = (d: Date) => d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
   const evName = (id: string) => EVENTS[id]?.[lang === 'tr' ? 1 : 2] ?? id;
+  const preset = presetPick(() => { Object.assign(certOpts, { outer: 'A', inner: 'A', text: 'short', certLang: 'en' }); syncUrl(); render(); });
   const draw = async () => {
+    preset.sync(certDefaults(certOpts));
     // In the competition's event order (WCA Live lists its podiums in its own).
     const order = cur.events.map((e) => e.id);
     const shown = [...(podiums?.list ?? podiumsFromWcif(cur))].sort((a, b) => order.indexOf(a.event) - order.indexOf(b.event));
@@ -364,7 +408,7 @@ function certView(w: Wcif) {
     await loadFlags();
     // Participation certificates go to every competitor; the event narrows them to those in it.
     const part = certOpts.kind === 'part';
-    const args = [certComp(cur, city), signsFor(''),
+    const args = [certComp(cur, city, certOpts.inner === 'C' && ['tr', 'it'].includes(certOpts.certLang) ? certOpts.certLang as 'tr' | 'it' : 'en'), signsFor(''),
       (c: string) => (flags?.[c] ? svgUri(flags[c]) : ''), (e: string) => ICON_URIS[e] ?? ''] as const;
     // Blank ones come after everyone's: participation ones only with all events shown, podium ones for every event
     // (or the one chosen), finished or not.
@@ -379,9 +423,9 @@ function certView(w: Wcif) {
     events.replaceChildren(new Option(t('allEvents'), ''), ...done.map((e) => new Option(evName(e), e)));
     events.value = certOpts.event;
     certs = certOpts.event ? all.filter((c) => inEvent(c, certOpts.event)) : all;
-    finals.forEach((x) => { x.hidden = part; });
-    byEventBox.hidden = part || done.length < 2;
-    byEventBox.replaceChildren(el('legend', '', t('signByEvent')), el('span'), el('span', 'head', t('signDelegate')), el('span', 'head', t('signOrganizer')),
+    finals.hidden = part;
+    byEventSec.hidden = part || done.length < 2;
+    byEventBox.replaceChildren(el('span'), el('span', 'head', t('signDelegate')), el('span', 'head', t('signOrganizer')),
       ...done.flatMap(eventSigns));
     certBlankText.textContent = t(part ? 'certBlanks' : 'certBlanksPodium');
     notes.replaceChildren(
@@ -416,7 +460,7 @@ function certView(w: Wcif) {
   events.addEventListener('change', () => { certOpts.event = events.value; certAt = 0; draw(); });
   const designs = CERT_DESIGNS.map((d): [string, string] => [d, d]);
   // Each event's signers, the ones above unless picked: every podium certificate prints in one go.
-  const byEventBox = el('fieldset', 'event-signs');
+  const byEventBox = el('div', 'event-signs');
   // A row of the table: the event, then its delegate and organiser.
   const eventSigns = (e: string) => {
     const own = (signs.byEvent[e] ??= {});
@@ -435,8 +479,8 @@ function certView(w: Wcif) {
   };
   // Someone signing on behalf of an organiser, for an organiser that is an organisation (a regional organisation,
   // say), which cannot sign itself.
-  const behalfBox = el('fieldset');
-  behalfBox.append(el('legend', '', t('signBehalf')), ...organizers.map((o) => {
+  const behalfBox = el('div', 'sub-list');
+  behalfBox.append(...organizers.map((o) => {
     const l = el('label');
     const i = document.createElement('input');
     Object.assign(i, { type: 'text', value: signs.behalf[o] ?? '', placeholder: t('signBehalfHint'), spellcheck: false });
@@ -444,9 +488,10 @@ function certView(w: Wcif) {
     l.append(el('span', '', fill(t('signBehalfFor'), { name: o })), i);
     return l;
   }));
-  behalfBox.hidden = !organizers.length;
-  const signBoxes = el('div', 'checks');
-  signBoxes.append(byEventBox, behalfBox);
+  // Both fold inside the signers' section.
+  const byEventSec = section('signByEvent', t('signByEvent'), byEventBox);
+  const behalfSec = section('signBehalf', t('signBehalf'), behalfBox);
+  behalfSec.hidden = !organizers.length;
   // How many blank participation certificates to add after everyone's.
   const certBlanks = el('label');
   const certBlankInput = document.createElement('input');
@@ -464,56 +509,45 @@ function certView(w: Wcif) {
   const custom = el('div', 'opts');
   const customize = () => {
     custom.replaceChildren(...brandRow, ...[
-      certOpts.outer === 'B' && select(t('certFrame'), [['band', t('frameBand')], ['line', t('frameLine')]], certOpts.border,
-        (v) => { certOpts.border = v; draw(); }),
-      certOpts.inner === 'C' && select(t('certLetters'), [['condensed', t('lettersCond')], ['normal', t('lettersNormal')]], certOpts.letters,
-        (v) => { certOpts.letters = v; draw(); }),
-      certOpts.inner === 'A' && select(t('certText'), [['short', t('textShort')], ['none', t('textNone')], ['full', t('textFull')]], certOpts.text,
+      certOpts.inner === 'C' && select(t('certText'), [['short', t('textShort')], ['none', t('textNone')], ['full', t('textFull')]], certOpts.text,
         (v) => { certOpts.text = v as typeof certOpts.text; draw(); }),
-      certOpts.inner === 'A' && select(t('certLang'), [['en', t('cardEn')], ['tr-en', t('cardTrEn')]], certOpts.certLang,
+      certOpts.inner === 'C' && select(t('certLang'), LANGS(), certOpts.certLang,
         (v) => { certOpts.certLang = v; draw(); }),
     ].filter((x): x is HTMLLabelElement => !!x));
   };
   customize();
-  const opts = el('div', 'opts');
-  opts.append(
-    select(t('certKind'), [['podium', t('kindPodium')], ['part', t('kindPart')]], certOpts.kind,
-      (v) => { certOpts.kind = v === 'part' ? 'part' : 'podium'; certAt = 0; draw(); }),
-    select(t('outer'), designs, certOpts.outer, (v) => { certOpts.outer = certDesignOf(v, 'C'); customize(); draw(); }),
-    select(t('inner'), designs, certOpts.inner, (v) => { certOpts.inner = certDesignOf(v, 'B'); customize(); draw(); }),
-    evLabel,
-    select(t('signDelegate'), names(delegates), signs.delegate, (v) => { signs.delegate = v; draw(); }),
-    select(t('signOrganizer'), names(organizers), signs.organizer, (v) => { signs.organizer = v; draw(); }),
-    certBlanks,
-    go,
-  );
-  const bar = el('div', 'opts');
-  bar.append(refresh, meta);
+  const layoutBox = splitLayout([
+    section('cert', t('secCert'), preset.l, meta,
+      select(t('certKind'), [['podium', t('kindPodium')], ['part', t('kindPart')]], certOpts.kind,
+        (v) => { certOpts.kind = v === 'part' ? 'part' : 'podium'; certAt = 0; draw(); }),
+      select(t('outer'), designs, certOpts.outer, (v) => { certOpts.outer = certDesignOf(v); customize(); draw(); }),
+      select(t('inner'), designs, certOpts.inner, (v) => { certOpts.inner = certDesignOf(v); customize(); draw(); }),
+      evLabel, certBlanks),
+    section('signers', t('secSigners'),
+      select(t('signDelegate'), names(delegates), signs.delegate, (v) => { signs.delegate = v; draw(); }),
+      select(t('signOrganizer'), names(organizers), signs.organizer, (v) => { signs.organizer = v; draw(); }),
+      byEventSec, behalfSec),
+    section('certLook', t('secCertLook'), custom),
+    finals,
+  ], [stageBar(nav, go), preview, notes]);
   const update = async () => {
-    refresh.setAttribute('disabled', '');
     const at = new Date();
     try {
       if (resultsPosted) {
         meta.textContent = t('loadingResults');
         podiums = { list: await fetchPostedPodiums(cur), source: 'results', at };
-      } else if (scoretaking === 'wca_live') {
+      } else {
         const live = await fetchLivePodiums(cur);
         podiums = live ? { list: live, source: 'live', at } : { list: podiumsFromWcif(cur), source: 'wcif', at: loadedAt, note: 'liveNotFound' };
-      } else {
-        cur = wcif = await fetchPublicWcif(cur.id);
-        loadedAt = at;
-        podiums = { list: podiumsFromWcif(cur), source: 'wcif', at };
       }
     } catch {
       podiums = { list: podiums?.list ?? podiumsFromWcif(cur), source: podiums?.source ?? 'wcif', at: podiums?.at ?? loadedAt, note: 'refreshError' };
     }
-    refresh.removeAttribute('disabled');
     draw();
   };
-  refresh.addEventListener('click', update);
   draw();
   if ((resultsPosted || scoretaking === 'wca_live') && !podiums) update();
-  return [bar, opts, custom, signBoxes, notes, nav, preview, ...finals];
+  return [layoutBox];
 }
 
 // A4 landscape, one certificate a page, edge to edge.
@@ -618,7 +652,13 @@ function qrOf(w: Wcif) {
 // in mm, data-ph the height in px): a pair side by side, or stacked on narrow screens. Prints are real size; this is
 // only the on-screen scale.
 const PREVIEW_H = 420;
-const previewFit = new ResizeObserver((entries) => entries.forEach((e) => fitPreview(e.target as HTMLElement)));
+const previewFit = new ResizeObserver((entries) => entries.forEach((e) => {
+  const preview = e.target.closest('.stage')?.querySelector<HTMLElement>('.preview');
+  if (preview) fitPreview(preview);
+}));
+// On a page that fits the window (body.split), the preview is no taller than its column leaves it under the picker,
+// with room for the print button below.
+addEventListener('resize', () => document.querySelectorAll<HTMLElement>('.preview').forEach(fitPreview));
 function fitPreview(preview: HTMLElement) {
   const pair = preview.firstElementChild as HTMLElement | null;
   if (!pair) return;
@@ -629,8 +669,50 @@ function fitPreview(preview: HTMLElement) {
   const stack = n > 1 && avail < 600;
   const gap = 10;
   const across = stack ? w * PX : n * w * PX + (n - 1) * gap;
+  const stage = preview.closest<HTMLElement>('.stage');
+  let ph = Number(preview.dataset.ph) || PREVIEW_H;
+  if (stage && getComputedStyle(stage).overflowY === 'auto') {
+    const gap = parseFloat(getComputedStyle(stage).rowGap) || 0;
+    let tail = preview.offsetHeight - pair.getBoundingClientRect().height + 2;
+    for (let s = preview.nextElementSibling as HTMLElement | null; s; s = s.nextElementSibling as HTMLElement | null) {
+      if (!s.hidden) tail += s.offsetHeight + gap;
+    }
+    ph = Math.max(200, Math.min(ph, stage.getBoundingClientRect().bottom - preview.getBoundingClientRect().top - tail));
+  }
   pair.classList.toggle('stack', stack);
-  pair.style.zoom = String(Math.min((Number(preview.dataset.ph) || PREVIEW_H) / (h * PX), avail / across));
+  pair.style.zoom = String(Math.min(ph / (h * PX), avail / across));
+}
+
+// The badge and certificate settings in sections that fold, the ones open kept across redraws: to begin with the
+// badge's card and back and the certificate's own.
+const openSections = new Set(['card', 'back', 'cert']);
+function section(key: string, title: string, ...items: HTMLElement[]) {
+  const d = el('details', 'sec') as HTMLDetailsElement;
+  d.open = openSections.has(key);
+  d.addEventListener('toggle', () => { if (d.open) openSections.add(key); else openSections.delete(key); });
+  const body = el('div', 'sec-body');
+  body.append(...items);
+  d.append(el('summary', '', title), body);
+  return d;
+}
+
+// The preview's picker with the print button at its right, above the preview.
+function stageBar(nav: HTMLElement, go: HTMLElement) {
+  const bar = el('div', 'stage-bar');
+  bar.append(nav, go);
+  return bar;
+}
+
+// Settings on the left, the preview on the right with the picker and print button over it and the notes under it; on wide screens the page
+// fits the window and each side scrolls on its own, on narrow ones the preview comes first.
+function splitLayout(settings: HTMLElement[], stage: HTMLElement[]) {
+  const left = el('div', 'settings');
+  left.append(...settings);
+  const right = el('div', 'stage');
+  right.append(...stage);
+  const box = el('div', 'split-layout');
+  box.append(left, right);
+  return box;
 }
 
 function cardSize() {
@@ -668,6 +750,15 @@ function select(label: string, options: [string, string][], value: string, set: 
   s.addEventListener('change', () => set(s.value));
   l.append(el('span', '', label), s);
   return l;
+}
+
+// The languages badges and certificate C print in.
+const LANGS = (): [string, string][] => [['en', t('cardEn')], ['tr-en', t('cardTrEn')], ['it-en', t('cardItEn')], ['tr', t('cardTr')], ['it', t('cardIt')]];
+
+// The preset picker: SCTR, or Custom once the options leave it; picking SCTR puts its options back.
+function presetPick(apply: () => void) {
+  const l = select(t('preset'), [['sctr', t('presetSctr')], ['', t('presetCustom')]], 'sctr', (v) => { if (v === 'sctr') apply(); });
+  return { l, sync: (on: boolean) => { l.querySelector('select')!.value = on ? 'sctr' : ''; } };
 }
 
 function checkbox(label: string, checked: boolean, set: (v: boolean) => void) {
@@ -751,14 +842,17 @@ function badgeView(w: Wcif, people: Person[]) {
   const preview = el('div', 'preview');
   previewFit.disconnect();
   previewFit.observe(preview);
+  previewFit.observe(notes);
   const pick = document.createElement('select');
   pick.id = 'preview-pick';
   people.forEach((p, i) => pick.append(new Option(p.registrantId == null ? p.name : `${p.registrantId} · ${p.name}`, String(i))));
   const blankOption = new Option(t('blankBadge'), String(people.length));
   pick.append(blankOption);
   const count = el('span', 'count');
+  const preset = presetPick(() => { Object.assign(badge, badgeFrom(new URLSearchParams())); syncUrl(); render(); });
   const draw = async () => {
     syncUrl();
+    preset.sync(JSON.stringify(badge) === JSON.stringify(badgeFrom(new URLSearchParams())));
     const { w: cw, h: ch } = cardSize();
     Object.assign(preview.dataset, { w: String(cw), h: String(ch) });
     const grid = layout();
@@ -779,7 +873,7 @@ function badgeView(w: Wcif, people: Person[]) {
     if (onSheets() && cutPageOn()) notes.append(el('p', 'hint', fill(t('printCutPage'), { pages: sheetCount })));
     if (onSheets() && badge.margin && !sheetMargin()) notes.append(el('p', 'hint', fill(t('marginTooBig'), { mm: badge.margin })));
     // Every group of a competition is many rows: on the smaller cards their text is too small to read in print.
-    if (badge.rowsBy === 'all' && !['11x15', 'A6'].includes(badge.size)) notes.append(el('p', 'hint', t('allGroupsSmall')));
+    if (badge.rowsBy === 'all' && !['11x15', 'A6'].includes(badge.size)) notes.append(el('p', 'hint warn', t('allGroupsSmall')));
     if (badge.qr) {
       const q = qrOf(w);
       notes.append(el('p', 'hint', fill(t('qrNote'), { url: q.url })
@@ -832,15 +926,13 @@ function badgeView(w: Wcif, people: Person[]) {
     return l;
   };
   let fillPick = fillSelect();
-  const opts = el('div', 'opts');
-  opts.append(
+  const cardFields = [
     select(t('design'), Object.keys(DESIGNS).map((k) => [k, k]), badge.design, (v) => { badge.design = v as keyof typeof DESIGNS; draw(); }),
     select(t('size'), Object.keys(SIZES).map((k) => [k, sizeLabel(k)]), badge.size, (v) => { badge.size = v; draw(); }),
     select(t('orientation'), [['p', t('portrait')], ['l', t('landscape')]], badge.land ? 'l' : 'p', (v) => { badge.land = v === 'l'; draw(); }),
-    select(t('cardLang'), [['en', t('cardEn')], ['tr-en', t('cardTrEn')]], badge.lang, (v) => { badge.lang = v as BadgeLang; draw(); }),
-    select(t('backTable'), [['', t('tableAuto')], ['one', t('tableOne')], ['two', t('tableTwo')]], badge.split,
-      (v) => { badge.split = v as typeof badge.split; draw(); }),
-    fillPick,
+    select(t('cardLang'), LANGS(), badge.lang, (v) => { badge.lang = v as BadgeLang; draw(); }),
+  ];
+  const backFields = [
     select(t('rowsBy'), [['', t('rowsRound')], ['group', t('rowsGroup')], ['all', t('rowsAll')]], badge.rowsBy, (v) => {
       badge.rowsBy = v as typeof badge.rowsBy;
       const next = fillSelect();
@@ -848,8 +940,10 @@ function badgeView(w: Wcif, people: Person[]) {
       fillPick = next;
       draw();
     }),
-    blankCount,
-  );
+    select(t('backTable'), [['', t('tableAuto')], ['one', t('tableOne')], ['two', t('tableTwo')]], badge.split,
+      (v) => { badge.split = v as typeof badge.split; draw(); }),
+    fillPick,
+  ];
   // Badgifier's options, by face; stages only when the competition uses more than one. The QR's own link and caption
   // come next when the QR is on.
   const flag = (k: BadgeFlag, label: string, after?: (v: boolean) => void) =>
@@ -918,16 +1012,7 @@ function badgeView(w: Wcif, people: Person[]) {
     marginField,
     flag('cuts', 'showCuts'), cutPageBox,
   );
-  const sheetBox = box(t('sheet'), a4Box, cutsBox);
-  const checks = el('div', 'checks');
-  checks.append(
-    box(t('card'), flag('hole', 'showHole')),
-    box(t('faceFront'), flag('number', 'showNumber'), flag('localNames', 'showLocal')),
-    box(t('faceBack'), flag('times', 'showTimes', (v) => { starts.hidden = !v; }), starts, ...(multiStage(w) ? [flag('stages', 'showStages')] : []), flag('stations', 'showStations'),
-      flag('tasks', 'showTasks'), flag('hideStaffOnly', 'hideStaffOnly'), flag('qr', 'showQr', (v) => { qrFields.hidden = !v; })),
-    box(t('roleStrips'), ...swatches.map((s) => s.l), rolesReset),
-    sheetBox,
-  );
+  const sheetBox = section('sheet', t('sheet'), a4Box, cutsBox);
   // Titles of the organisers' own: the words in English and Turkish, a colour, and the people, found by name. Adding
   // someone shows their badge; WCIF photographers (staff-photo) can be added in one go.
   const titles = el('fieldset', 'titles');
@@ -999,9 +1084,17 @@ function badgeView(w: Wcif, people: Person[]) {
   const go = el('button', 'go', t('print'));
   go.setAttribute('type', 'button');
   go.addEventListener('click', () => printBadges(w, people));
-  opts.append(...brandFields(draw), go);
+  const layoutBox = splitLayout([
+    section('card', t('card'), preset.l, ...cardFields, flag('hole', 'showHole'), blankCount),
+    section('front', t('faceFront'), flag('number', 'showNumber'), flag('localNames', 'showLocal')),
+    section('back', t('faceBack'), ...backFields, flag('times', 'showTimes', (v) => { starts.hidden = !v; }), starts,
+      ...(multiStage(w) ? [flag('stages', 'showStages')] : []), flag('stations', 'showStations'), flag('tasks', 'showTasks'),
+      flag('hideStaffOnly', 'hideStaffOnly'), flag('qr', 'showQr', (v) => { qrFields.hidden = !v; }), qrFields),
+    section('look', t('look'), ...brandFields(draw), box(t('roleStrips'), ...swatches.map((s) => s.l), rolesReset), titles),
+    sheetBox,
+  ], [stageBar(nav, go), preview, notes]);
   draw();
-  return [opts, checks, qrFields, titles, notes, nav, preview];
+  return [layoutBox];
 }
 
 // A6 and A7 go on A4 sheets to print at home; the other sizes go to the print shop as single cards with bleed, or

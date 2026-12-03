@@ -22,6 +22,9 @@ test('competition dates and city as the certificates write them', () => {
   assert.equal(one.date, '14 NOVEMBER 2026');
   assert.equal(one.day, '14 November 2026');
   assert.equal(one.city, '');
+  const it = certComp(wcif('2026-10-31', 2), 'Istanbul', 'it');
+  assert.equal(it.dateShort, '31 OTTOBRE - 1 NOVEMBRE');
+  assert.equal(it.day, '1 novembre 2026');
 });
 
 test('signers: delegates and organisers by name, local names dropped, trainees left out', () => {

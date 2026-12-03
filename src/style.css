@@ -65,6 +65,10 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--red); outli
 .empty { color: var(--ink-2); max-width: 70ch; margin: 0; }
 .comp h2 { margin: 0; font-size: 24px; font-weight: 800; }
 .comp .meta { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
+.refresh-btn { font: 700 12px var(--font); padding: 2px 10px; margin-left: 4px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+.refresh-btn:hover { background: var(--ink); color: var(--paper); }
+.refresh-btn:disabled { opacity: 0.5; cursor: wait; }
+.comp .status { margin: 4px 0 0; }
 /* Long lists scroll inside their box, with the header row kept in view. */
 .table-wrap { overflow: auto; max-height: min(70vh, 720px); border: 1px solid var(--hair); }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
@@ -82,9 +86,11 @@ td.role-organizer, td.role-trainee-delegate { font-weight: 700; }
 #out { display: grid; gap: 16px; }
 /* Grid items may shrink below their content (a long name in a select), so narrow screens do not scroll sideways. */
 main .wrap > *, #out > * { min-width: 0; }
-.views { display: flex; flex-wrap: wrap; gap: 6px; }
-.views button { font: 700 14px var(--font); padding: 8px 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
-.views button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+/* The views as one segmented control. */
+.views { display: inline-flex; gap: 2px; padding: 3px; border: 2px solid var(--ink); background: var(--paper); justify-self: start; }
+.views button { font: 700 14px var(--font); padding: 8px 18px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.views button:hover { background: var(--paper-2); }
+.views button[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: inset 0 -3px 0 var(--red); }
 .opts { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; }
 .opts label { display: grid; gap: 4px; font-size: 13px; }
 .opts select, .nav select { font: 15px var(--font); padding: 8px 10px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); }
@@ -107,6 +113,11 @@ label.swatch { display: flex; align-items: center; gap: 6px; font-size: 14px; fo
 .checks { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-start; }
 .checks fieldset { margin: 0; padding: 4px 10px 8px; border: 1px solid var(--hair); display: grid; gap: 4px; }
 .checks fieldset.event-signs { grid-template-columns: auto auto auto; align-items: center; gap: 4px 10px; }
+.event-signs { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 4px 10px; }
+.sub-list { display: grid; gap: 8px; }
+.sub-list label { display: grid; gap: 4px; font-size: 13px; }
+.sec .sec > summary { position: static; background: var(--paper-2); color: var(--ink); font-size: 13px; letter-spacing: 0; text-transform: none; padding: 8px 10px; }
+.sec .sec[open] > summary { background: var(--paper-2); color: var(--ink); border-left-color: var(--red); }
 .event-signs .head { font-size: 12px; color: var(--ink-2); }
 .event-signs .event-name { font-weight: 600; }
 .checks legend { padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
@@ -168,3 +179,59 @@ footer { border-top: 1px solid var(--hair); }
 footer .wrap { padding-block: 18px 28px; font-size: 13px; color: var(--ink-2); display: grid; gap: 6px; }
 footer p { margin: 0; max-width: 90ch; }
 footer a { color: inherit; }
+
+/* Badges: the settings in folding sections on the left, the preview on the right, in view while they change. */
+.split-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.settings { display: grid; border-top: 1px solid var(--hair); }
+.settings { display: grid; gap: 8px; align-content: start; }
+.sec { border: 1px solid var(--hair); background: var(--paper); }
+.sec > summary { cursor: pointer; padding: 10px 12px; font-weight: 800; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; list-style: none; display: flex; justify-content: space-between; background: var(--paper-2); border-left: 4px solid transparent; position: sticky; top: 0; z-index: 2; }
+.sec[open] > summary { background: var(--ink); color: var(--paper); border-left-color: var(--red); }
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary::after { content: '+'; }
+.sec[open] > summary::after { content: '–'; }
+.sec > summary:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.sec-body { display: grid; gap: 10px; padding: 12px; }
+.sec-body > label:not(.check):not(.swatch) { display: grid; gap: 4px; font-size: 13px; }
+.sec-body select, .sec-body input[type="number"] { width: 100%; box-sizing: border-box; font: 15px var(--font); padding: 8px 10px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); }
+.sec-body fieldset { margin: 0; padding: 4px 10px 8px; border: 1px solid var(--hair); display: grid; gap: 4px; }
+.sec-body legend { padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+.sec-body .title-row input[type="text"] { width: 100%; box-sizing: border-box; }
+.sec-body .qr-fields { grid-template-columns: minmax(0, 1fr); }
+.sec-body fieldset .step { width: 28px; height: 28px; font-size: 16px; }
+.stage { position: sticky; top: 16px; display: grid; gap: 12px; }
+.stage-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.stage-bar > .nav { flex-basis: 280px; }
+.stage-bar > .nav { flex-grow: 1; min-width: 0; }
+.stage-bar > .go { flex: none; }
+.notes .warn { padding: 8px 10px; border-left: 3px solid var(--red); background: var(--paper-2); color: var(--ink); }
+@media (max-width: 860px) {
+  .split-layout { grid-template-columns: minmax(0, 1fr); }
+  .stage { position: static; order: -1; }
+}
+
+/* On wide screens a loaded competition fits the window: the people table, the settings and the preview scroll on
+   their own. */
+@media (min-width: 861px) {
+  body.split { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  body.split > main { flex: 1; min-height: 0; }
+  body.split > main > .wrap { height: 100%; box-sizing: border-box; padding-block: 12px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+  body.split #out { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+  body.split #out > .table-wrap { grid-column: 1 / -1; align-self: stretch; height: 100%; max-height: none; box-sizing: border-box; }
+  body.split #out > .hint { grid-column: 1 / -1; margin: 0; }
+  body.split #out > .split-layout { grid-column: 1 / -1; height: 100%; min-height: 0; align-items: stretch; }
+  body.split .settings, body.split .stage { min-height: 0; overflow-y: auto; }
+  body.split .settings { padding-right: 6px; }
+  body.split .stage { position: static; align-content: start; }
+  body.split > footer { display: none; }
+  body.split #form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; max-width: none; }
+  body.split #form > label[for="comp"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  body.split #form > .hint { display: none; }
+  body.split #form > * { margin: 0; }
+  body.split #form .row { flex-wrap: nowrap; }
+  body.split #form .row input { width: 260px; }
+}
+@media (max-width: 520px) {
+  .views { display: flex; }
+  .views button { flex: 1 1 auto; padding: 8px 6px; font-size: 13px; }
+}
