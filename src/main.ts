@@ -648,7 +648,7 @@ function cards(w: Wcif, people: Person[], blanks = 0): HTMLElement[][] {
     accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop, roles: badge.roles, rowFill: badge.rowFill,
   };
   // Stage-tinted rows need the stages even when their dots are not asked for.
-  const options = { times: badge.times, startsOnly: badge.startsOnly, stages: badge.stages || badge.rowFill === 'stage', stations: badge.stations, hideStaffOnly: badge.hideStaffOnly, localNames: badge.localNames, byGroup: badge.rowsBy === 'group', allGroups: badge.rowsBy === 'all' };
+  const options = { times: badge.times, startsOnly: badge.startsOnly, stages: badge.stages || badge.rowFill === 'stage', stations: badge.stations, hideStaffOnly: badge.hideStaffOnly, localNames: badge.localNames, byGroup: badge.rowsBy === 'group', allGroups: badge.rowsBy === 'all', tasks: badge.tasks };
   return people.map((p) => {
     const flag = flags?.[p.countryIso2];
     const title = badge.titles.find((x) => x.en.trim() && x.ids.includes(p.wcaUserId));
@@ -778,6 +778,8 @@ function badgeView(w: Wcif, people: Person[]) {
     );
     if (onSheets() && cutPageOn()) notes.append(el('p', 'hint', fill(t('printCutPage'), { pages: sheetCount })));
     if (onSheets() && badge.margin && !sheetMargin()) notes.append(el('p', 'hint', fill(t('marginTooBig'), { mm: badge.margin })));
+    // Every group of a competition is many rows: on the smaller cards their text is too small to read in print.
+    if (badge.rowsBy === 'all' && !['11x15', 'A6'].includes(badge.size)) notes.append(el('p', 'hint', t('allGroupsSmall')));
     if (badge.qr) {
       const q = qrOf(w);
       notes.append(el('p', 'hint', fill(t('qrNote'), { url: q.url })
@@ -817,6 +819,19 @@ function badgeView(w: Wcif, people: Person[]) {
     draw();
   });
   blankCount.append(el('span', '', t('blanks')), blankInput);
+  // Row fills: a stage tint only where there is more than one stage. A back listing every group tints the person's rows
+  // itself (with the stage colour when the tint is asked for), so it has no zebra, and the choice goes when nothing is
+  // left to choose.
+  const fillSelect = () => {
+    const all = badge.rowsBy === 'all';
+    if (all && badge.rowFill === 'zebra') badge.rowFill = '';
+    const options: [string, string][] = [['', t('fillNone')], ...(all ? [] : [['zebra', t('fillZebra')] as [string, string]]),
+      ...(multiStage(w) ? [['stage', t('fillStage')] as [string, string]] : [])];
+    const l = select(t('rowFill'), options, badge.rowFill, (v) => { badge.rowFill = v as typeof badge.rowFill; draw(); });
+    l.hidden = options.length < 2;
+    return l;
+  };
+  let fillPick = fillSelect();
   const opts = el('div', 'opts');
   opts.append(
     select(t('design'), Object.keys(DESIGNS).map((k) => [k, k]), badge.design, (v) => { badge.design = v as keyof typeof DESIGNS; draw(); }),
@@ -825,11 +840,14 @@ function badgeView(w: Wcif, people: Person[]) {
     select(t('cardLang'), [['en', t('cardEn')], ['tr-en', t('cardTrEn')]], badge.lang, (v) => { badge.lang = v as BadgeLang; draw(); }),
     select(t('backTable'), [['', t('tableAuto')], ['one', t('tableOne')], ['two', t('tableTwo')]], badge.split,
       (v) => { badge.split = v as typeof badge.split; draw(); }),
-    // A stage tint only where there is more than one stage.
-    select(t('rowFill'), [['', t('fillNone')], ['zebra', t('fillZebra')], ...(multiStage(w) ? [['stage', t('fillStage')] as [string, string]] : [])],
-      badge.rowFill, (v) => { badge.rowFill = v as typeof badge.rowFill; draw(); }),
-    select(t('rowsBy'), [['', t('rowsRound')], ['group', t('rowsGroup')], ['all', t('rowsAll')]],
-      badge.rowsBy, (v) => { badge.rowsBy = v as typeof badge.rowsBy; draw(); }),
+    fillPick,
+    select(t('rowsBy'), [['', t('rowsRound')], ['group', t('rowsGroup')], ['all', t('rowsAll')]], badge.rowsBy, (v) => {
+      badge.rowsBy = v as typeof badge.rowsBy;
+      const next = fillSelect();
+      fillPick.replaceWith(next);
+      fillPick = next;
+      draw();
+    }),
     blankCount,
   );
   // Badgifier's options, by face; stages only when the competition uses more than one. The QR's own link and caption

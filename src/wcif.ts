@@ -59,7 +59,13 @@ export type ScheduleRow = {
   // Each of the person's groups in the round, in time order: its own times and room, and what they do in it.
   slots: GroupSlot[];
 };
-export type GroupSlot = { group: number; from: string; to: string; room: string; roomColor: string; competes: boolean; tasks: Task[] };
+// attempt: the attempt's number in Fewest Moves and Multi-Blind, whose groups come once per attempt (333fm-r1-g1-a2).
+export type GroupSlot = { group: number; attempt: number | null; from: string; to: string; room: string; roomColor: string; competes: boolean; tasks: Task[] };
+
+// A round's number from its part of an activity code ('r2' in 333-r2-g1), else null ('lunch' in other-lunch).
+export const roundNo = (part?: string) => (part && /^r\d+$/.test(part) ? Number(part.slice(1)) : null);
+// An attempt's number from an activity code (2 in 333fm-r1-g1-a2), else null.
+export const attemptNo = (code: string) => { const m = /-a(\d+)$/.exec(code); return m ? Number(m[1]) : null; };
 
 export const WCA_API = 'https://www.worldcubeassociation.org/api/v0';
 
@@ -185,13 +191,16 @@ export function scheduleOf(p: Person, activities: Map<number, ActivityInfo>): Sc
     const act = activities.get(a.activityId);
     if (!act || TASKS[a.assignmentCode] === null) continue;
     const [event, round, group] = act.code.split('-');
-    let row = rows.get(act.parentCode);
+    // One row per round: Fewest Moves and Multi-Blind hold theirs as an activity per attempt (333fm-r1-a1, -a2), which
+    // share it.
+    const key = roundNo(round) === null ? act.parentCode : `${event}-${round}`;
+    let row = rows.get(key);
     if (!row) {
       row = {
         day: dayOf(act.start, act.timezone),
         parentCode: act.parentCode,
         event,
-        round: round?.startsWith('r') ? Number(round.slice(1)) : null,
+        round: roundNo(round),
         start: act.start,
         end: act.end,
         timezone: act.timezone,
@@ -204,24 +213,31 @@ export function scheduleOf(p: Person, activities: Map<number, ActivityInfo>): Sc
         tasks: {},
         slots: [],
       };
-      rows.set(act.parentCode, row);
+      rows.set(key, row);
     }
+    if (act.start < row.start) { row.start = act.start; row.day = dayOf(act.start, act.timezone); }
+    if (act.end > row.end) row.end = act.end;
     if (act.own < row.first) row.first = act.own;
     if (act.ownEnd > row.last) row.last = act.ownEnd;
     const g = group?.startsWith('g') ? Number(group.slice(1)) : null;
-    let slot = g === null ? undefined : row.slots.find((x) => x.group === g);
-    if (g !== null && !slot) row.slots.push((slot = { group: g, from: act.own, to: act.ownEnd, room: act.room, roomColor: act.roomColor, competes: false, tasks: [] }));
+    // A slot for each group, and in Fewest Moves and Multi-Blind for each attempt of it.
+    let slot: GroupSlot | undefined;
+    if (g !== null) {
+      const attempt = attemptNo(act.code);
+      slot = row.slots.find((x) => x.group === g && x.attempt === attempt);
+      if (!slot) row.slots.push((slot = { group: g, attempt, from: act.own, to: act.ownEnd, room: act.room, roomColor: act.roomColor, competes: false, tasks: [] }));
+    }
     if (a.assignmentCode === 'competitor') {
       row.group = g;
       row.station = a.stationNumber;
       row.room = act.room;
       row.roomColor = act.roomColor;
       if (slot) slot.competes = true;
-    } else if (g !== null) {
+    } else if (slot) {
       const task = TASKS[a.assignmentCode] ?? 'other';
       const list = (row.tasks[task] ??= []);
-      if (!list.includes(g)) list.push(g);
-      if (!slot!.tasks.includes(task)) slot!.tasks.push(task);
+      if (!list.includes(slot.group)) list.push(slot.group);
+      if (!slot.tasks.includes(task)) slot.tasks.push(task);
     }
   }
   for (const row of rows.values()) row.slots.sort((x, y) => x.from.localeCompare(y.from) || x.group - y.group);

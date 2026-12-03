@@ -91,6 +91,60 @@ test('later rounds and the person\'s own times: a row for each round they are in
   assert.deepEqual([ada.events, ada.legend[0]], [['333'], ['C', 'Yarışmacı', 'Competitor']]);
 });
 
+test('two stages, breaks worked in, Fewest Moves attempts, a competitor with no group yet', () => {
+  const g = (id: number, code: string, start: string, end: string) => ({ id, activityCode: code, startTime: start, endTime: end });
+  const t = (h: string) => `2026-10-31T${h}:00Z`;
+  const two = parseWcif(JSON.stringify({
+    formatVersion: '1.1', id: 'Stages2026', name: 'Stages 2026', events: [{ id: '333' }, { id: 'pyram' }, { id: '333fm' }],
+    schedule: {
+      startDate: '2026-10-31', numberOfDays: 1,
+      venues: [{ id: 1, name: 'V', timezone: 'Europe/Istanbul', rooms: [
+        { id: 1, name: 'Blue', color: '#1a5fb4', activities: [
+          { ...g(10, '333-r1', t('07:00'), t('07:40')), childActivities: [g(11, '333-r1-g1', t('07:00'), t('07:20')), g(12, '333-r1-g3', t('07:20'), t('07:40'))] },
+          { ...g(30, 'pyram-r1', t('08:00'), t('08:20')), childActivities: [g(31, 'pyram-r1-g1', t('08:00'), t('08:20'))] },
+          { ...g(50, 'other-lunch', t('09:00'), t('10:00')), name: 'Lunch' },
+          { ...g(61, 'other-teardown', t('10:00'), t('10:30')), name: 'Teardown' },
+          { ...g(70, '333fm-r1-a1', t('11:00'), t('12:00')), childActivities: [g(71, '333fm-r1-g1-a1', t('11:00'), t('12:00'))] },
+          { ...g(72, '333fm-r1-a2', t('12:00'), t('13:00')), childActivities: [g(73, '333fm-r1-g1-a2', t('12:00'), t('13:00'))] },
+        ] },
+        { id: 2, name: 'Red', color: '#ff0000', activities: [
+          { ...g(20, '333-r1', t('07:00'), t('07:40')), childActivities: [g(21, '333-r1-g2', t('07:00'), t('07:20')), g(22, '333-r1-g4', t('07:20'), t('07:40'))] },
+          g(40, 'pyram-r1', t('08:00'), t('08:20')),
+          { ...g(51, 'other-lunch', t('09:00'), t('10:00')), name: 'Lunch' },
+          { ...g(60, 'other-teardown', t('10:00'), t('10:30')), name: 'Teardown' },
+        ] },
+      ] }],
+    },
+    persons: [
+      // Registered in all three, not yet in a pyraminx group but judging and scrambling its group 1, on the teardown
+      // crew on the red stage, and in both Fewest Moves attempts.
+      { registrantId: 1, name: 'Ada Su', wcaUserId: 1, wcaId: null, countryIso2: 'TR', roles: [], registration: reg(['333', 'pyram', '333fm']),
+        assignments: [as(31, 'staff-judge'), as(31, 'staff-scrambler'), as(60, 'staff-setupteardown'), as(71, 'competitor'), as(73, 'competitor')] },
+      { registrantId: 2, name: 'Can Ay', wcaUserId: 2, wcaId: null, countryIso2: 'TR', roles: [], registration: reg(['333']), assignments: [] },
+    ],
+  }));
+  const actsTwo = indexActivities(two);
+  const [ada, can] = two.persons;
+  // A row for each group: pyraminx keeps the row of a round Ada competes in with no group yet; each Fewest Moves attempt
+  // has its own, its number last; a group with two tasks gives each its group.
+  assert.deepEqual(badgeRows(ada, two, actsTwo, { byGroup: true }).map((r) => [r[0], r[1], r[2], r[11] ?? '']), [
+    ['333', '', '–', ''], ['pyram', '', '–', ''], ['pyram', '–', 'J 1 S 1', ''], ['333fm', '1', '–', '1'], ['333fm', '1', '–', '2']]);
+  // The front keeps one icon for each event.
+  assert.deepEqual(badgePerson(ada, two, actsTwo, 'en', '', { byGroup: true }).events, ['333', 'pyram', '333fm']);
+  // Every group: idle groups of a round on both stages share a row with no stage; the red stage's pyraminx copy without
+  // groups is left out; the lunch on both stages is one row; the teardown Ada works in is hers, on its stage, with its
+  // letter; each attempt is a row.
+  assert.deepEqual(allGroupRows(ada, two, { stages: true }).map((r) => [r[0], r[1], r[2], r[5], r[9], r[10], r[11] ?? '']), [
+    ['333', '1–4', '–', '', '0', '', ''], ['pyram', '1', 'J S', 'Blue', '1', '', ''], ['', '', '', '', '0', 'Lunch', ''],
+    ['', '', 'T', 'Red', '1', 'Teardown', ''], ['333fm', '1', 'C', 'Blue', '1', '', '1'], ['333fm', '1', 'C', 'Blue', '1', '', '2']]);
+  assert.deepEqual(badgeLegend(allGroupRows(ada, two)).map((x) => x[0]), ['T']);
+  // Without tasks only where she competes is hers.
+  assert.deepEqual(allGroupRows(ada, two, { tasks: false }).map((r) => [r[2], r[9]]), [['–', '0'], ['–', '0'], ['', '0'], ['', '0'], ['C', '1'], ['C', '1']]);
+  // Idle attempts stay apart, and the day comes without times too.
+  assert.deepEqual(allGroupRows(can, two).map((r) => [r[1], r[4], r[11] ?? '']), [
+    ['1–4', '2026-10-31', ''], ['1', '2026-10-31', ''], ['', '2026-10-31', ''], ['', '2026-10-31', ''], ['1', '2026-10-31', '1'], ['1', '2026-10-31', '2']]);
+});
+
 test('stations, events the person only works in, local names', () => {
   // Zeynep competes in 3x3 at station 5 (as(12) has no station, so give her one here).
   const zeynep = { ...w.persons[0], name: 'Zeynep Arslan (زینب)', assignments: [{ activityId: 12, assignmentCode: 'competitor', stationNumber: 5 }, as(31, 'staff-judge')] };

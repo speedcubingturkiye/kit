@@ -101,13 +101,13 @@ body{margin:0}
 </div>
 <div style="{{ g.legendRow }}">
 <sc-if value="{{ g.legendEn }}" hint-placeholder-val="{{ true }}">
-<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Hakem · Judge</span><span><b style="{{ g.legK }}">S</b>Karıştırıcı · Scrambler</span><span><b style="{{ g.legK }}">R</b>Taşıyıcı · Runner</span><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.both }}</span></sc-for></sc-if><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
+<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Hakem · Judge</span><span><b style="{{ g.legK }}">S</b>Karıştırıcı · Scrambler</span><span><b style="{{ g.legK }}">R</b>Taşıyıcı · Runner</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.both }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
 </sc-if>
 <sc-if value="{{ g.legendTr }}" hint-placeholder-val="{{ false }}">
-<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Hakem</span><span><b style="{{ g.legK }}">S</b>Karıştırıcı</span><span><b style="{{ g.legK }}">R</b>Taşıyıcı</span><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.tr }}</span></sc-for></sc-if><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
+<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Hakem</span><span><b style="{{ g.legK }}">S</b>Karıştırıcı</span><span><b style="{{ g.legK }}">R</b>Taşıyıcı</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.tr }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
 </sc-if>
 <sc-if value="{{ g.legendEnOnly }}" hint-placeholder-val="{{ false }}">
-<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Judge</span><span><b style="{{ g.legK }}">S</b>Scrambler</span><span><b style="{{ g.legK }}">R</b>Runner</span><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.en }}</span></sc-for></sc-if><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
+<sc-if value="{{ g.legendTasks }}" hint-placeholder-val="{{ true }}"><span><b style="{{ g.legK }}">J</b>Judge</span><span><b style="{{ g.legK }}">S</b>Scrambler</span><span><b style="{{ g.legK }}">R</b>Runner</span></sc-if><sc-for list="{{ g.legendExtra }}" as="lg" hint-placeholder-count="0"><span><b style="{{ g.legK }}">{{ lg.k }}</b>{{ lg.en }}</span></sc-for><sc-for list="{{ g.legendStages }}" as="ls" hint-placeholder-count="0"><span><span style="{{ ls.dot }}"></span>{{ ls.name }}</span></sc-for>
 </sc-if>
 </div>
 </div>
@@ -235,9 +235,10 @@ class Component extends DCLogic {
     const idStr = blank ? '000' : String(P.id);
     const writeBox = (f) => ({ boxSizing: 'border-box', width: mm(f * 2.4), height: mm(f * 1.1), margin: 0, background: '#ffffff', border: '0.35mm solid #1a1a1a', borderRadius: mm(0.8) });
     const hasId = !!P.wcaId;
-    const rows = P.rows.map((r) => ({ ev: r[0], grp: r[1], task: r[2], time: r[3] || '', day: r[4] || '', stage: r[5] || '', stageColor: r[6] || '', station: r[7] || '', round: r[8] || '', mine: r[9] == null ? null : r[9] === '1', name: r[10] || '' }));
+    const rows = P.rows.map((r) => ({ ev: r[0], grp: r[1], task: r[2], time: r[3] || '', day: r[4] || '', stage: r[5] || '', stageColor: r[6] || '', station: r[7] || '', round: r[8] || '', mine: r[9] === '1' ? true : r[9] === '0' ? false : null, name: r[10] || '', attempt: r[11] || '' }));
     // A back that lists every group of the competition (props.person.rows[9], whether the row is the person's, and [10],
-    // a break's name in place of an event): the person's rows are tinted, with their stage's colour if shown.
+    // a break's name in place of an event; [11], an attempt's number in Fewest Moves and Multi-Blind): the person's rows
+    // are tinted, with their stage's colour if shown.
     const allMode = rows.some((r) => r.mine !== null);
     // When and where (props.person.rows[3..6] from the kit: time, day, stage and its colour). The time column shows
     // when any row has a time, a stage dot before the time when any row has a stage (the legend names the stages),
@@ -248,7 +249,10 @@ class Component extends DCLogic {
     const hasStation = rows.some((r) => r.station);
     // Options from the kit: the task column and its letters (on unless props.tasks is false), and the QR (on unless
     // props.qr is false; the logos stay).
-    const showTask = this.props.tasks !== false;
+    // A back listing every group keeps the task column for the person's role in each (C and their station); with the
+    // tasks off the kit leaves the task letters out of it, and the legend explains C alone.
+    const showLetters = this.props.tasks !== false;
+    const showTask = showLetters || allMode;
     const qrOn = this.props.qr !== false;
     const multiDay = new Set(rows.filter((r) => r.day).map((r) => r.day)).size > 1;
     // The back lists its rows in time order (rows without a time last); the front keeps the competition's event order.
@@ -258,7 +262,7 @@ class Component extends DCLogic {
     backRows.forEach((r) => { if (r.stage && !legendStages.some((x) => x.name === r.stage)) legendStages.push({ name: r.stage, color: r.stageColor }); });
     // Task letters other than J, S and R that this badge uses (props.person.legend: letter, Turkish, English); the
     // legend adds them after the three it always explains.
-    const legendExtra = (P.legend || []).map((x) => ({ k: x[0], tr: x[1], en: x[2], both: x[1] + ' · ' + x[2] }));
+    const legendExtra = (showTask ? P.legend || [] : []).map((x) => ({ k: x[0], tr: x[1], en: x[2], both: x[1] + ' · ' + x[2] }));
     const evs = blank ? [] : P.events || rows.filter((r) => !r.round && r.grp !== '–').map((r) => r.ev);
     // Events not drawn here take the kit's icon (props.icons: event id -> image URI), else the 3x3 one.
     const iconOf = (e) => ICON[e] || ((this.props.icons || {})[e] ? ['', 'nonzero', this.props.icons[e]] : ICON['333']);
@@ -453,13 +457,13 @@ class Component extends DCLogic {
       const qr = land ? Math.min(clamp(s * 0.26, 14, 24), rW - 1.4 * m) : clamp(s * 0.19, 13, 21);
       const padR = sideRow ? m * 0.7 : m;
       const tableW = (sideRow ? w - rW : w) - m - padR;
-      const legendChars = (showTask ? (en ? 30 : showQR ? 62 : 33) + legendExtra.reduce((n, x) => n + 3 + (en ? x.en : showQR ? x.both : x.tr).length, 0) : 0) + legendStages.reduce((n, x) => n + 3 + x.name.length, 0);
+      const legendChars = (showLetters ? (en ? 30 : showQR ? 62 : 33) : 0) + legendExtra.reduce((n, x) => n + 3 + (en ? x.en : showQR ? x.both : x.tr).length, 0) + legendStages.reduce((n, x) => n + 3 + x.name.length, 0);
       const lsFit = Math.max(1.6, Math.min(ls, (tableW * 1.9) / (legendChars * 0.55)));
       // Flex-wrap breaks the legend between items only: a letter (weight 800) or a dot, its margin and the words
       // (weight 400, within 0.98 of the weight-600 widths), 2.4 mm apart. It takes the lines that wrapping needs, or
       // the estimate's if more.
-      const legendItems = (showTask ? [['J', en ? 'Judge' : showQR ? 'Hakem · Judge' : 'Hakem'], ['S', en ? 'Scrambler' : showQR ? 'Karıştırıcı · Scrambler' : 'Karıştırıcı'],
-        ['R', en ? 'Runner' : showQR ? 'Taşıyıcı · Runner' : 'Taşıyıcı']].concat(legendExtra.map((x) => [x.k, en ? x.en : showQR ? x.both : x.tr])) : [])
+      const legendItems = (showLetters ? [['J', en ? 'Judge' : showQR ? 'Hakem · Judge' : 'Hakem'], ['S', en ? 'Scrambler' : showQR ? 'Karıştırıcı · Scrambler' : 'Karıştırıcı'],
+        ['R', en ? 'Runner' : showQR ? 'Taşıyıcı · Runner' : 'Taşıyıcı']] : []).concat(legendExtra.map((x) => [x.k, en ? x.en : showQR ? x.both : x.tr]))
         .map(([k, x]) => tw(k, W800) + 0.45 + tw(x, W600) * 0.98).concat(legendStages.map((x) => 1.2 + tw(x.name, W600) * 0.98));
       const wrapLines = legendItems.reduce((a, iw) => (a.x + 2.4 + iw * lsFit > tableW ? { n: a.n + 1, x: iw * lsFit } : { n: a.n, x: a.x + 2.4 + iw * lsFit }), { n: 0, x: Infinity }).n;
       const legendLines = Math.max(Math.ceil((legendChars * 0.55 * lsFit) / tableW), wrapLines);
@@ -502,8 +506,9 @@ class Component extends DCLogic {
       // Task lists' widths in em (weight 800; the width tables have no comma, dash or en space).
       const TW = (s) => Array.from(s).reduce((a, ch) => a + (ch === ',' ? 0.318 : ch === '–' ? 0.5 : ch === ' ' ? 0.5 : W800[ch] != null ? W800[ch] : 0.62), 0);
       // The kit's task lists ('J 2 R 1') are set with each letter against its groups and an en space between the
-      // tasks ('J2  R1'), so that a letter does not read as part of the task before it.
-      const taskText = (t) => { if (t === '–') return t; const p = t.split(' '); const out = []; for (let i = 0; i < p.length; i += 2) out.push(p.slice(i, i + 2).join('')); return out.join(' '); };
+      // tasks ('J2  R1'), so that a letter does not read as part of the task before it. A letter with no groups after it
+      // (a back listing every group: 'J S', 'C 12 J') stands alone.
+      const taskText = (t) => { if (t === '–') return t; const p = t.split(' '); const out = []; for (let i = 0; i < p.length; i++) out.push(/^[A-Z]$/.test(p[i]) && p[i + 1] && !/^[A-Z]$/.test(p[i + 1]) ? p[i] + p[++i] : p[i]); return out.join(' '); };
       const taskW = Math.max(0, ...backRows.map((r) => (r.task === '–' ? 0 : TW(taskText(r.task)))));
       // The time, group, station and task columns. The station column is wide enough for the numbers and the
       // heading (MASA, or STATION on English badges); the task column grows for long task lists, up to 30% of the
@@ -523,7 +528,8 @@ class Component extends DCLogic {
       const othersFor = (gap) => [headW('GRUP', 'GROUP') + gap, hasStation ? headW('MASA', 'STATION') + gap : 0,
         showTask ? Math.max(headW('GÖREV', 'TASK') + gap, taskNeed) : 0];
       // A later round's row names it after the event: R2, R3, or Final for the last.
-      const roundOf = (r) => (!r.round ? '' : r.round === 'f' ? ' Final' : ' R' + r.round);
+      // An attempt's number follows (Fewest Moves #2).
+      const roundOf = (r) => (!r.round ? '' : r.round === 'f' ? ' Final' : ' R' + r.round) + (r.attempt ? ' #' + r.attempt : '');
       const SHORT = { fto: 'FTO', '333oh': 'OH', pyram: 'Pyra', sq1: 'SQ1', minx: 'Mega', '333bf': '3BLD', '444bf': '4BLD', '555bf': '5BLD', '333mbf': 'MBLD', '333fm': 'FMC' };
       // With times, stages or stations a narrow table can leave the event column less than its heading (110% wide,
       // 0.08em apart) and the short event names need. The text, the icons and the columns then shrink together.
@@ -558,7 +564,10 @@ class Component extends DCLogic {
       // Row fills (props.rowFill): every other row light grey from each day's first ('zebra'), or a light tint of the
       // row's stage colour ('stage'), which then needs no dot.
       const tintOf = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? '#' + [1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * 0.25).toString(16).padStart(2, '0')).join('') : '');
-      const rowOf = (r) => { const bg = allMode ? (r.mine ? tintOf(r.stageColor) || '#e6e6e3' : '') : fill === 'zebra' ? (r.zi % 2 === 0 ? '#f0f0ee' : '') : fill === 'stage' ? tintOf(r.stageColor) : ''; return bg ? Object.assign({}, rowStyle, { background: bg }) : rowStyle; };
+      // On a back listing every group the person's rows need their fill to show: a stage colour too light to tint (white,
+      // pale grey) takes the grey instead.
+      const mineFill = (c) => { const t = tintOf(c); return t && Math.min(parseInt(t.slice(1, 3), 16), parseInt(t.slice(3, 5), 16), parseInt(t.slice(5, 7), 16)) < 0xf0 ? t : '#e6e6e3'; };
+      const rowOf = (r) => { const bg = allMode ? (r.mine ? mineFill(r.stageColor) : '') : fill === 'zebra' ? (r.zi % 2 === 0 ? '#f0f0ee' : '') : fill === 'stage' ? tintOf(r.stageColor) : ''; return bg ? Object.assign({}, rowStyle, { background: bg }) : rowStyle; };
       const evCell = { display: 'flex', alignItems: 'center', gap: mm(rf * 0.5), minWidth: 0, whiteSpace: 'nowrap' };
       const iconSt = { display: 'block', flex: 'none', width: mm(iconR), height: mm(iconR), color: '#1a1a1a' };
       // Text boxes trimmed to capitals and baseline (text-box), so that centring them centres the capitals and
@@ -572,7 +581,7 @@ class Component extends DCLogic {
       // Breaks' names (lunch, awards) do not count: their rows have nothing in the later columns, so they run on over them,
       // set smaller only when longer than the row.
       const evFit = Math.min(1, evW / (rf * Math.max(0.01, ...backRows.filter((r) => !r.name).map((r) => tw(labelOf(r), W600)))));
-      const breakSt = (r) => Object.assign({}, evText, { fontSize: mm(rf * Math.min(1, (gi - colTime - rf * 0.5) / (rf * tw(r.name, W600)))) });
+      const breakSt = (r) => Object.assign({}, evText, { fontSize: mm(rf * Math.min(1, (gi - colTime - rf * 0.5 - (r.task.trim() && showTask ? colTask : 0)) / (rf * tw(r.name, W600)))) });
       const evTextSt = evFit < 1 ? Object.assign({}, evText, { fontSize: mm(rf * evFit) }) : evText;
       const cSt = { textAlign: 'center', fontWeight: 800, fontSize: mm(rf * 1.12), textBox: 'trim-both cap alphabetic' };
       // 'None' is one grey dash everywhere: no group (not competing), no station (once there is a group), no task.
@@ -677,7 +686,7 @@ class Component extends DCLogic {
       g.legendStages = legendStages.map((x) => ({ name: x.name, dot: { display: 'inline-block', width: mm(lsFit * 0.75), height: mm(lsFit * 0.75), borderRadius: '50%', marginRight: mm(lsFit * 0.45), background: x.color } }));
       g.legendRow = { flex: 'none', boxSizing: 'border-box', padding: '0 ' + mm(padR) + ' ' + mm(showQR && !sideRow ? m * 0.4 : m * 0.7) + ' ' + mm(m), display: 'flex', flexWrap: 'wrap', gap: mm(0.6) + ' ' + mm(2.4), fontSize: mm(lsFit), lineHeight: 1.25 };
       g.legK = { display: 'inline-block', marginRight: mm(lsFit * 0.45), fontWeight: 800, color: RED_TEXT };
-      g.legendTasks = showTask;
+      g.legendTasks = showLetters;
       if (!legendLines) g.legendRow = { display: 'none' };
 
       g.showQR = showQR;
