@@ -140,6 +140,10 @@ export const TEXT = {
     startsOnly: 'Yalnız başlangıç saatleri',
     showStages: 'Sahneler',
     showStations: 'Masalar',
+    rowsBy: 'Arka yüz satırları',
+    rowsRound: 'Tur başına',
+    rowsGroup: 'Kendi grupları',
+    rowsAll: 'Tüm gruplar',
     showTasks: 'Görevler',
     hideStaffOnly: 'Yalnız görevli olunan branşları gizle',
     showQr: 'QR kod',
@@ -304,6 +308,10 @@ export const TEXT = {
     startsOnly: 'Start times only',
     showStages: 'Stages',
     showStations: 'Stations',
+    rowsBy: 'Back rows',
+    rowsRound: 'One per round',
+    rowsGroup: 'Own groups',
+    rowsAll: 'All groups',
     showTasks: 'Tasks',
     hideStaffOnly: 'Hide events the person only works in',
     showQr: 'QR code',
@@ -337,10 +345,11 @@ export const TEXT = {
 
 // Task letters as on the badges, the same in both languages and, where they do not clash, as on Competition Groups:
 // J judge, S scrambler, R runner (the three every badge legend explains), D delegate, E data entry, A announcer,
-// L stage lead, H showrunner, M livestream, P photographer, T setup and teardown, C core staff, O any other task.
+// L stage lead, H showrunner, M livestream, P photographer, T setup and teardown, K core staff, O any other task. C is
+// the competitor on badges that list every group.
 export const TASK_LETTER: Record<Task, string> = {
   judge: 'J', scrambler: 'S', runner: 'R', delegate: 'D', dataentry: 'E', announcer: 'A', stagelead: 'L',
-  showrunner: 'H', stream: 'M', photo: 'P', setupteardown: 'T', core: 'C', other: 'O',
+  showrunner: 'H', stream: 'M', photo: 'P', setupteardown: 'T', core: 'K', other: 'O',
 };
 
 // Event names: short label, Turkish, English. The Turkish names of events not yet on the designs are proposals.

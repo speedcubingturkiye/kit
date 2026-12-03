@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { badgeComp, badgeLegend, badgePerson, badgeRows, blankBadgePerson, dateRange, groupList, liveUrl, sheetGrid, sheetLayout, titleOf, titleParam } from './badge.ts';
+import { allGroupRows, badgeComp, badgeLegend, badgePerson, badgeRows, blankBadgePerson, dateRange, groupList, liveUrl, sheetGrid, sheetLayout, titleOf, titleParam } from './badge.ts';
 import { EVENTS } from './i18n.ts';
 import { ICONS } from './icons.ts';
 import { qrPath } from './qr.ts';
@@ -56,6 +56,7 @@ test('later rounds and the person\'s own times: a row for each round they are in
           childActivities: [g(11, '333-r1-g1', '2026-10-31T07:00:00Z', '2026-10-31T07:20:00Z'), g(12, '333-r1-g2', '2026-10-31T07:20:00Z', '2026-10-31T07:40:00Z')] },
         { ...g(20, '333-r2', '2026-10-31T11:00:00Z', '2026-10-31T11:30:00Z'), childActivities: [g(21, '333-r2-g1', '2026-10-31T11:00:00Z', '2026-10-31T11:30:00Z')] },
         { ...g(30, '333-r3', '2026-10-31T13:00:00Z', '2026-10-31T13:30:00Z'), childActivities: [g(31, '333-r3-g1', '2026-10-31T13:00:00Z', '2026-10-31T13:30:00Z')] },
+        { ...g(40, 'other-lunch', '2026-10-31T09:00:00Z', '2026-10-31T09:45:00Z'), name: 'Öğle arası' },
       ] }] }],
     },
     persons: [
@@ -72,6 +73,22 @@ test('later rounds and the person\'s own times: a row for each round they are in
   // Rounds the person only works in go with the option; before groups, the round's own times.
   assert.deepEqual(badgeRows(r3.persons[0], r3, acts3, { hideStaffOnly: true }).map((r) => r[8] ?? ''), ['', 'f']);
   assert.deepEqual(badgeRows(r3.persons[1], r3, acts3, { times: true }).map((r) => r.slice(1, 4)), [['', '–', '10:00–10:40']]);
+  // Or a row for each group, with its own times: judging group 1, then competing in group 2; before groups, the round.
+  assert.deepEqual(badgeRows(r3.persons[0], r3, acts3, { times: true, byGroup: true }).map((r) => [r[1], r[2], r[3], r[8] ?? '']), [
+    ['–', 'J 1', '10:00–10:20', ''], ['2', '–', '10:20–10:40', ''], ['–', 'J 1', '14:00–14:30', '2'], ['1', '–', '16:00–16:30', 'f']]);
+  assert.deepEqual(badgeRows(r3.persons[1], r3, acts3, { times: true, byGroup: true }).map((r) => r.slice(1, 4)), [['', '–', '10:00–10:40']]);
+  // Or every group of the competition and its breaks, in time order: the person's role in each ('C' competing, the
+  // task letters, '–' none) and whether the row is theirs; a later round's mark as before.
+  assert.deepEqual(allGroupRows(r3.persons[0], r3, { times: true, startsOnly: true }).map((r) => [r[0], r[1], r[2], r[3], r[8], r[9], r[10] ?? '']), [
+    ['333', '1', 'J', '10:00', '', '1', ''], ['333', '2', 'C', '10:20', '', '1', ''], ['', '', '', '12:00', '', '0', 'Öğle arası'],
+    ['333', '1', 'J', '14:00', '2', '1', ''], ['333', '1', 'C', '16:00', 'f', '1', '']]);
+  // Groups the person has no part in, one after another in a round, share a row; the station goes with the C.
+  assert.deepEqual(allGroupRows(r3.persons[1], r3).map((r) => [r[1], r[2], r[9]]), [['1,2', '–', '0'], ['', '', '0'], ['1', '–', '0'], ['1', '–', '0']]);
+  const at7 = { ...r3.persons[0], assignments: [{ activityId: 12, assignmentCode: 'competitor', stationNumber: 7 }] };
+  assert.deepEqual(allGroupRows(at7, r3, { stations: true }).slice(0, 2).map((r) => [r[1], r[2], r[7]]), [['1', '–', ''], ['2', 'C 7', '']]);
+  // The front keeps the person's events; the legend explains C.
+  const ada = badgePerson(r3.persons[0], r3, acts3, 'en', '', { allGroups: true });
+  assert.deepEqual([ada.events, ada.legend[0]], [['333'], ['C', 'Yarışmacı', 'Competitor']]);
 });
 
 test('stations, events the person only works in, local names', () => {

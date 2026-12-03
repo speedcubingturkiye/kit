@@ -1,10 +1,12 @@
 // Badge data from the WCIF, in the shape the badge designs take as props (person, comp, qr).
 
 import { TASK_LETTER, TEXT, countryName } from './i18n.ts';
-import { dayOf, roleOf, scheduleOf, type ActivityInfo, type Person, type Task, type Wcif } from './wcif.ts';
+import { TASKS, dayOf, roleOf, scheduleOf, type ActivityInfo, type Person, type Task, type Wcif } from './wcif.ts';
 
 export type BadgeLang = 'en' | 'tr-en';
-export type BadgeRow = [event: string, group: string, task: string, time: string, day: string, stage: string, stageColor: string, station: string, round?: string];
+// On badges that list every group (allGroupRows), also whether the row is the person's ('1' or '0') and, for a break,
+// its name (the event is then '').
+export type BadgeRow = [event: string, group: string, task: string, time: string, day: string, stage: string, stageColor: string, station: string, round?: string, mine?: string, name?: string];
 export type BadgePerson = {
   name: string;
   localName: string;
@@ -19,6 +21,7 @@ export type BadgePerson = {
   title?: { en: string; tr: string; bg: string };
   // A blank badge, to fill in by hand: the designs leave out the event icons and draw an empty box for the number.
   blank?: boolean;
+  events?: string[];
 };
 
 // A title of the organisers' own for some people (a photographer, say), in place of their role on the badge: its
@@ -59,7 +62,8 @@ export function groupList(groups: number[]): string {
 
 // As Badgifier's options, all off by default: times (their starts alone with startsOnly), stages and stations on the
 // back, events the person only works in left off, and the local name on the front.
-export type BadgeOptions = { times?: boolean; startsOnly?: boolean; stages?: boolean; stations?: boolean; hideStaffOnly?: boolean; localNames?: boolean };
+// byGroup splits a round into a row for each of the person's groups in it; allGroups lists every group instead.
+export type BadgeOptions = { times?: boolean; startsOnly?: boolean; stages?: boolean; stations?: boolean; hideStaffOnly?: boolean; localNames?: boolean; byGroup?: boolean; allGroups?: boolean };
 
 // One row per event from the first round, in the competition's event order (the front's icons follow it; the back
 // sorts its rows by time itself), and after it one for each later round the person competes or works in, marked with
@@ -67,10 +71,12 @@ export type BadgeOptions = { times?: boolean; startsOnly?: boolean; stages?: boo
 // not compete in) and the tasks ('J 1,3', 'J 1–4 R 6' or '–'). With times, also when: from the start of the person's
 // earliest group in the round to the end of their latest ('HH:MM–HH:MM', or the start alone with startsOnly), or the
 // round's own times before groups are assigned, with its day, in the venue's time zone. With stages, and when the competition uses more than one, where:
-// the stage (room) and its colour. With stations, the competing station ('' when the WCIF has none).
+// the stage (room) and its colour. With stations, the competing station ('' when the WCIF has none). With byGroup,
+// a round the person has groups in gets a row for each of them instead, with that group's own times and stage: the
+// group they compete in ('2', '–' in a row they only work in) and their tasks in it ('J 3', 'J S 3' or '–').
 export function badgeRows(
   p: Person, w: Wcif, activities: Map<number, ActivityInfo>,
-  { times = false, startsOnly = false, stages = false, stations = false, hideStaffOnly = false }: BadgeOptions = {},
+  { times = false, startsOnly = false, stages = false, stations = false, hideStaffOnly = false, byGroup = false }: BadgeOptions = {},
 ): BadgeRow[] {
   const own = scheduleOf(p, activities);
   const showStages = stages && multiStage(w);
@@ -105,15 +111,99 @@ export function badgeRows(
         const one = new Set(round.map((x) => x.room)).size === 1;
         at = { from: a.start, to: round.reduce((t, x) => (x.end > t ? x.end : t), a.end), tz: a.timezone, room: one ? a.room : '', color: one ? a.roomColor : '' };
       }
-      const when = times ? at : null;
-      const where = showStages ? at : null;
-      const row: BadgeRow = [id, group, task || '–', when ? span(when.from, when.to, when.tz) : '', when ? dayOf(when.from, when.tz) : '',
-        where ? where.room : '', where ? where.color : '', stations && r?.station != null ? String(r.station) : ''];
-      if (n > 1) row.push(n === last.get(id) ? 'f' : String(n));
-      rows.push(row);
+      const make = (grp: string, tsk: string, a: typeof at, station: number | null): BadgeRow => {
+        const when = times ? a : null;
+        const where = showStages ? a : null;
+        const row: BadgeRow = [id, grp, tsk || '–', when ? span(when.from, when.to, when.tz) : '', when ? dayOf(when.from, when.tz) : '',
+          where ? where.room : '', where ? where.color : '', stations && station != null ? String(station) : ''];
+        if (n > 1) row.push(n === last.get(id) ? 'f' : String(n));
+        return row;
+      };
+      if (byGroup && r?.slots.length) {
+        for (const s of r.slots) {
+          rows.push(make(s.competes ? String(s.group) : '–', s.tasks.length ? `${s.tasks.map((t) => TASK_LETTER[t]).join(' ')} ${s.group}` : '',
+            { from: s.from, to: s.to, tz: r.timezone, room: s.room, color: s.roomColor }, s.competes ? r.station : null));
+        }
+        continue;
+      }
+      rows.push(make(group, task, at, r?.station ?? null));
     }
   }
   return rows;
+}
+
+// Every group of every round and every break (lunch, awards; once however many stages hold it), in time order: so
+// that the person sees all their duties in order and when they are free. Each group's row has its number ('' for a
+// round without groups), the person's role in it ('C' competing, with its station if asked, 'C 12'; the task letters;
+// '–' none), with times its own start and end, with stages its stage, a later round's mark, and whether it is the
+// person's. Groups of a round the person has no part in share a row ('1–3') until one of theirs or a break, so that the rows fit.
+export function allGroupRows(p: Person, w: Wcif, { times = false, startsOnly = false, stages = false, stations = false }: BadgeOptions = {}): BadgeRow[] {
+  const showStages = stages && multiStage(w);
+  const mine = new Map<number, { competes: boolean; station: number | null; tasks: Task[] }>();
+  for (const a of p.assignments ?? []) {
+    const task = TASKS[a.assignmentCode];
+    if (task === null) continue;
+    const m = mine.get(a.activityId) ?? { competes: false, station: null, tasks: [] };
+    if (a.assignmentCode === 'competitor') { m.competes = true; m.station = a.stationNumber; }
+    else if (!m.tasks.includes(task ?? 'other')) m.tasks.push(task ?? 'other');
+    mine.set(a.activityId, m);
+  }
+  // Each event's number of rounds, and the rounds with groups: a round with groups on one stage and none on another
+  // (held there too, the WCIF says) takes rows for its groups alone.
+  const last = new Map<string, number>();
+  const grouped = new Set<string>();
+  for (const v of w.schedule.venues) for (const room of v.rooms) for (const a of room.activities) {
+    const [e, r] = a.activityCode.split('-');
+    if (r?.startsWith('r')) last.set(e, Math.max(last.get(e) ?? 0, Number(r.slice(1))));
+    if ((a.childActivities ?? []).some((c) => /-g\d+/.test(c.activityCode))) grouped.add(`${e}-${r}`);
+  }
+  type Entry = { at: string; end: string; tz: string; ev: string; round: string; groups: number[]; role: string; room: string; color: string; mine: boolean; name: string };
+  const out: Entry[] = [];
+  const breaks = new Set<string>();
+  for (const v of w.schedule.venues) for (const room of v.rooms) for (const a of room.activities) {
+    const [e, r] = a.activityCode.split('-');
+    const base = { tz: v.timezone, room: room.name, color: room.color };
+    if (e === 'other') {
+      const name = a.name || a.activityCode;
+      if (breaks.has(a.startTime + name)) continue;
+      breaks.add(a.startTime + name);
+      out.push({ ...base, at: a.startTime, end: a.endTime, ev: '', round: '', groups: [], role: '', room: '', color: '', mine: false, name });
+      continue;
+    }
+    if (!r?.startsWith('r')) continue;
+    const n = Number(r.slice(1));
+    const round = n > 1 ? (n === last.get(e) ? 'f' : String(n)) : '';
+    const kids = (a.childActivities ?? []).filter((c) => /-g\d+/.test(c.activityCode));
+    if (!kids.length && grouped.has(`${e}-${r}`) && !mine.has(a.id)) continue;
+    for (const x of kids.length ? kids : [a]) {
+      const m = mine.get(x.id);
+      const role = m ? [...(m.competes ? ['C' + (stations && m.station != null ? ' ' + m.station : '')] : []), ...m.tasks.map((t) => TASK_LETTER[t])].join(' ') : '';
+      const g = /-g(\d+)/.exec(x.activityCode)?.[1];
+      out.push({ ...base, at: x.startTime, end: x.endTime, ev: e, round, groups: g ? [Number(g)] : [], role, mine: !!m, name: '' });
+    }
+  }
+  out.sort((x, y) => x.at.localeCompare(y.at));
+  // A round's idle groups join the row of its first until one of the person's rows or a break comes between, however
+  // many other events' rows (on other stages) do.
+  const merged: Entry[] = [];
+  const open = new Map<string, Entry>();
+  for (const x of out) {
+    if (x.mine || x.name) { open.clear(); merged.push(x); continue; }
+    const key = `${x.ev}-${x.round}-${dayOf(x.at, x.tz)}`;
+    const prev = open.get(key);
+    if (prev) {
+      prev.groups.push(...x.groups);
+      if (x.end > prev.end) prev.end = x.end;
+      if (x.room !== prev.room) prev.room = prev.color = '';
+      continue;
+    }
+    const row = { ...x, groups: [...x.groups] };
+    open.set(key, row);
+    merged.push(row);
+  }
+  return merged.map((x): BadgeRow => [x.ev, groupList(x.groups), x.name ? '' : x.role || '–',
+    times ? (x.end > x.at && !startsOnly ? `${clockOf(x.at, x.tz)}–${clockOf(x.end, x.tz)}` : clockOf(x.at, x.tz)) : '', times ? dayOf(x.at, x.tz) : '',
+    showStages ? x.room : '', showStages ? x.color : '', '', x.round, x.mine ? '1' : '0', x.name]);
 }
 
 // The task letters on a badge besides J, S and R, which every badge legend explains, as [letter, Turkish, English]
@@ -128,7 +218,9 @@ export function badgeLegend(rows: BadgeRow[]): [string, string, string][] {
 // flag: an image URI for the country's flag; the designs draw Türkiye's and Italy's themselves.
 export function badgePerson(p: Person, w: Wcif, activities: Map<number, ActivityInfo>, lang: BadgeLang, flag = '', options: BadgeOptions = {}): BadgePerson {
   const role = roleOf(p);
-  const rows = badgeRows(p, w, activities, options);
+  const rows = options.allGroups ? allGroupRows(p, w, options) : badgeRows(p, w, activities, options);
+  const legend = badgeLegend(rows);
+  if (options.allGroups && rows.some((r) => r[2].split(' ').includes('C'))) legend.unshift(['C', TEXT.tr.roles.competitor, TEXT.en.roles.competitor]);
   return {
     name: p.name,
     // The WCIF gives a local name in brackets after the name, e.g. 'Parsa Askari Rad (پارسا عسکری راد)'.
@@ -141,7 +233,9 @@ export function badgePerson(p: Person, w: Wcif, activities: Map<number, Activity
     // The designs have no trainee band; trainee delegates wear the delegate's.
     role: role === 'trainee-delegate' ? 'delegate' : role,
     rows,
-    legend: badgeLegend(rows),
+    legend,
+    // The front's events, as the usual rows have them, when the back lists every group.
+    ...(options.allGroups ? { events: badgeRows(p, w, activities).filter((r) => !r[8] && r[1] !== '–').map((r) => r[0]) } : {}),
   };
 }
 

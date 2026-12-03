@@ -93,6 +93,8 @@ const badge = {
   startsOnly: query.get('ts') === '1',
   stages: query.get('st') === '1',
   stations: query.get('stn') === '1',
+  // The back's rows: one per round, one per group of the person's, or every group of the competition.
+  rowsBy: (query.get('bg') === '1' ? 'group' : query.get('bg') === 'a' ? 'all' : '') as '' | 'group' | 'all',
   hideStaffOnly: query.get('hs') === '1',
   localNames: query.get('ln') === '1',
   tasks: query.get('tk') !== '0',
@@ -198,6 +200,7 @@ function syncUrl() {
     if (badge.startsOnly) q.set('ts', '1');
     if (badge.stages) q.set('st', '1');
     if (badge.stations) q.set('stn', '1');
+    if (badge.rowsBy) q.set('bg', badge.rowsBy === 'all' ? 'a' : '1');
     if (badge.hideStaffOnly) q.set('hs', '1');
     if (badge.localNames) q.set('ln', '1');
     if (!badge.tasks) q.set('tk', '0');
@@ -645,7 +648,7 @@ function cards(w: Wcif, people: Person[], blanks = 0): HTMLElement[][] {
     accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop, roles: badge.roles, rowFill: badge.rowFill,
   };
   // Stage-tinted rows need the stages even when their dots are not asked for.
-  const options = { times: badge.times, startsOnly: badge.startsOnly, stages: badge.stages || badge.rowFill === 'stage', stations: badge.stations, hideStaffOnly: badge.hideStaffOnly, localNames: badge.localNames };
+  const options = { times: badge.times, startsOnly: badge.startsOnly, stages: badge.stages || badge.rowFill === 'stage', stations: badge.stations, hideStaffOnly: badge.hideStaffOnly, localNames: badge.localNames, byGroup: badge.rowsBy === 'group', allGroups: badge.rowsBy === 'all' };
   return people.map((p) => {
     const flag = flags?.[p.countryIso2];
     const title = badge.titles.find((x) => x.en.trim() && x.ids.includes(p.wcaUserId));
@@ -825,6 +828,8 @@ function badgeView(w: Wcif, people: Person[]) {
     // A stage tint only where there is more than one stage.
     select(t('rowFill'), [['', t('fillNone')], ['zebra', t('fillZebra')], ...(multiStage(w) ? [['stage', t('fillStage')] as [string, string]] : [])],
       badge.rowFill, (v) => { badge.rowFill = v as typeof badge.rowFill; draw(); }),
+    select(t('rowsBy'), [['', t('rowsRound')], ['group', t('rowsGroup')], ['all', t('rowsAll')]],
+      badge.rowsBy, (v) => { badge.rowsBy = v as typeof badge.rowsBy; draw(); }),
     blankCount,
   );
   // Badgifier's options, by face; stages only when the competition uses more than one. The QR's own link and caption

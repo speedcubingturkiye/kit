@@ -16,7 +16,7 @@ export type Person = {
   birthdate?: string;
   email?: string;
 };
-export type Activity = { id: number; activityCode: string; startTime: string; endTime: string; childActivities?: Activity[] };
+export type Activity = { id: number; name?: string; activityCode: string; startTime: string; endTime: string; childActivities?: Activity[] };
 // Round results as the WCIF carries them while the competition runs: only entered attempts are listed, and a result
 // without attempts (ranking null) is a competitor who has not competed in the round yet.
 export type Result = { personId: number; ranking: number | null; attempts: { value: number }[]; best: number; average: number };
@@ -56,7 +56,10 @@ export type ScheduleRow = {
   group: number | null;
   station: number | null;
   tasks: Partial<Record<Task, number[]>>;
+  // Each of the person's groups in the round, in time order: its own times and room, and what they do in it.
+  slots: GroupSlot[];
 };
+export type GroupSlot = { group: number; from: string; to: string; room: string; roomColor: string; competes: boolean; tasks: Task[] };
 
 export const WCA_API = 'https://www.worldcubeassociation.org/api/v0';
 
@@ -153,7 +156,7 @@ export function badgePeople(w: Wcif, newcomersFirst = false): Person[] {
 
 // The WCIF's own staff codes and those other tools write (the set Competition Groups shows). Breaks and lunch are not
 // tasks; any other staff code is 'other'.
-const TASKS: Record<string, Task | null> = {
+export const TASKS: Record<string, Task | null> = {
   'staff-judge': 'judge',
   'staff-scrambler': 'scrambler',
   'staff-runner': 'runner',
@@ -199,21 +202,28 @@ export function scheduleOf(p: Person, activities: Map<number, ActivityInfo>): Sc
         group: null,
         station: null,
         tasks: {},
+        slots: [],
       };
       rows.set(act.parentCode, row);
     }
     if (act.own < row.first) row.first = act.own;
     if (act.ownEnd > row.last) row.last = act.ownEnd;
     const g = group?.startsWith('g') ? Number(group.slice(1)) : null;
+    let slot = g === null ? undefined : row.slots.find((x) => x.group === g);
+    if (g !== null && !slot) row.slots.push((slot = { group: g, from: act.own, to: act.ownEnd, room: act.room, roomColor: act.roomColor, competes: false, tasks: [] }));
     if (a.assignmentCode === 'competitor') {
       row.group = g;
       row.station = a.stationNumber;
       row.room = act.room;
       row.roomColor = act.roomColor;
+      if (slot) slot.competes = true;
     } else if (g !== null) {
-      const list = (row.tasks[TASKS[a.assignmentCode] ?? 'other'] ??= []);
+      const task = TASKS[a.assignmentCode] ?? 'other';
+      const list = (row.tasks[task] ??= []);
       if (!list.includes(g)) list.push(g);
+      if (!slot!.tasks.includes(task)) slot!.tasks.push(task);
     }
   }
+  for (const row of rows.values()) row.slots.sort((x, y) => x.from.localeCompare(y.from) || x.group - y.group);
   return [...rows.values()].sort((x, y) => x.start.localeCompare(y.start));
 }
