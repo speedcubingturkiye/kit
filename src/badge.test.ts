@@ -145,6 +145,21 @@ test('two stages, breaks worked in, Fewest Moves attempts, a competitor with no 
     ['1–4', '2026-10-31', ''], ['1', '2026-10-31', ''], ['', '2026-10-31', ''], ['', '2026-10-31', ''], ['1', '2026-10-31', '1'], ['1', '2026-10-31', '2']]);
 });
 
+test('every group: a group held on two stages at once is one row, on the stage of the person’s copy', () => {
+  const g = (id: number, code: string, start: string, end: string) => ({ id, activityCode: code, startTime: start, endTime: end });
+  const t = (h: string) => `2026-10-31T${h}:00Z`;
+  const room = (id: number, name: string, color: string, base: number) => ({ id, name, color, activities: [
+    { ...g(base, '333-r1', t('07:00'), t('07:40')), childActivities: [g(base + 1, '333-r1-g1', t('07:00'), t('07:20')), g(base + 2, '333-r1-g2', t('07:20'), t('07:40'))] },
+  ] });
+  const both = parseWcif(JSON.stringify({
+    formatVersion: '1.1', id: 'Both2026', name: 'Both 2026', events: [{ id: '333' }],
+    schedule: { startDate: '2026-10-31', numberOfDays: 1, venues: [{ id: 1, name: 'V', timezone: 'Europe/Rome', rooms: [room(1, 'Red', '#ff0000', 10), room(2, 'Blue', '#1a5fb4', 20)] }] },
+    persons: [{ registrantId: 1, name: 'Ada Su', wcaUserId: 1, wcaId: null, countryIso2: 'IT', roles: [], registration: reg(['333']), assignments: [as(21, 'competitor')] }],
+  }));
+  // Ada competes in blue group 1: one row for group 1, hers on the blue stage, and one for group 2, on both stages.
+  assert.deepEqual(allGroupRows(both.persons[0], both, { stages: true }).map((r) => [r[1], r[2], r[5], r[9]]), [['1', 'C', 'Blue', '1'], ['2', '–', '', '0']]);
+});
+
 test('stations, events the person only works in, local names', () => {
   // Zeynep competes in 3x3 at station 5 (as(12) has no station, so give her one here).
   const zeynep = { ...w.persons[0], name: 'Zeynep Arslan (زینب)', assignments: [{ activityId: 12, assignmentCode: 'competitor', stationNumber: 5 }, as(31, 'staff-judge')] };

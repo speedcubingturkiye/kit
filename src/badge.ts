@@ -189,6 +189,9 @@ export function allGroupRows(p: Person, w: Wcif, { times = false, startsOnly = f
   const out: Entry[] = [];
   // Breaks by start and name: the copy the person is assigned to stands for them all.
   const breaks = new Map<string, Entry>();
+  // A group held on more than one stage (red group 1 and blue group 1 at once) is one row: the person is never in two
+  // copies of a group, so the one they are in stands for it with its stage, else it has no stage if the copies' differ.
+  const sameGroup = new Map<string, Entry>();
   for (const v of w.schedule.venues) for (const room of v.rooms) for (const a of room.activities) {
     const [e, r] = a.activityCode.split('-');
     const base = { tz: v.timezone, room: room.name, color: room.color };
@@ -210,7 +213,18 @@ export function allGroupRows(p: Person, w: Wcif, { times = false, startsOnly = f
     for (const x of kids.length ? kids : [a]) {
       const m = mine.get(x.id);
       const g = /-g(\d+)/.exec(x.activityCode)?.[1];
-      out.push({ ...base, at: x.startTime, end: x.endTime, ev: e, round, attempt: attemptNo(x.activityCode), groups: g ? [Number(g)] : [], role: m ? letters(m) : '', mine: !!m, name: '' });
+      const entry: Entry = { ...base, at: x.startTime, end: x.endTime, ev: e, round, attempt: attemptNo(x.activityCode), groups: g ? [Number(g)] : [], role: m ? letters(m) : '', mine: !!m, name: '' };
+      const key = g ? `${e}-${r}-${entry.attempt}-${g}` : '';
+      const prev = key ? sameGroup.get(key) : undefined;
+      if (!prev) {
+        if (key) sameGroup.set(key, entry);
+        out.push(entry);
+        continue;
+      }
+      if (entry.at < prev.at) prev.at = entry.at;
+      if (entry.end > prev.end) prev.end = entry.end;
+      if (entry.mine && !prev.mine) Object.assign(prev, { role: entry.role, mine: true, room: entry.room, color: entry.color });
+      else if (!prev.mine && entry.room !== prev.room) prev.room = prev.color = '';
     }
   }
   out.sort((x, y) => x.at.localeCompare(y.at));
