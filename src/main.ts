@@ -120,6 +120,8 @@ const badgeFrom = (query: URLSearchParams) => {
   // The other sizes on A4 sheets too, as A6 and A7 are, in place of the print shop's single cards (off unless ticked).
   a4: query.get('a4') === '1',
   cutPage: query.get('cutp') === '1',
+  // The faces printed: both, or the fronts or the backs alone (URL pf=front, pf=back).
+  faces: (['front', 'back'].includes(query.get('pf') ?? '') ? query.get('pf') : '') as '' | 'front' | 'back',
   // On sheets: the pairs centred, or packed in the top left corner for the fewest cuts (URL al=c), and a blank margin
   // in mm on every edge for printers that cannot print to the edge (URL mg), the cards keeping their size.
   corner: query.get('al') === 'c',
@@ -234,6 +236,7 @@ function syncUrl() {
     if (!badge.cuts) q.set('cut', '0');
     if (badge.cutPage) q.set('cutp', '1');
     if (badge.a4) q.set('a4', '1');
+    if (badge.faces) q.set('pf', badge.faces);
     if (badge.corner) q.set('al', 'c');
     if (badge.margin) q.set('mg', String(badge.margin));
     if (badge.blanks) q.set('bl', String(badge.blanks));
@@ -889,11 +892,10 @@ function badgeView(w: Wcif, people: Person[]) {
     a4Box.hidden = homeSize() || !fitsA4();
     cutsBox.hidden = !onSheets();
     cutPageBox.hidden = badge.corner;
-    sheetBox.hidden = a4Box.hidden && cutsBox.hidden;
     notes.replaceChildren(
       el('p', 'out', onSheets()
         ? fill(t('outSheets'), { n, pages: sheetCount }) + (cutPageOn() ? t('outCutPage') : '')
-        : fill(t('outShop'), { n, pages: n * 2, w: (cw + 2 * BLEED).toLocaleString(lang), h: (ch + 2 * BLEED).toLocaleString(lang) })),
+        : fill(t('outShop'), { n, pages: n * (badge.faces ? 1 : 2), w: (cw + 2 * BLEED).toLocaleString(lang), h: (ch + 2 * BLEED).toLocaleString(lang) })),
       el('p', 'hint', t(onSheets() ? 'printSheets' : 'printShop')),
     );
     if (onSheets() && cutPageOn()) notes.append(el('p', 'hint', fill(t('printCutPage'), { pages: sheetCount })));
@@ -1038,7 +1040,9 @@ function badgeView(w: Wcif, people: Person[]) {
     marginField,
     flag('cuts', 'showCuts'), cutPageBox,
   );
-  const sheetBox = section('sheet', t('sheet'), a4Box, cutsBox);
+  const facesPick = select(t('printFaces'), [['', t('facesBoth')], ['front', t('facesFront')], ['back', t('facesBack')]], badge.faces,
+    (v) => { badge.faces = v as typeof badge.faces; draw(); });
+  const sheetBox = section('sheet', t('sheet'), facesPick, a4Box, cutsBox);
   // Titles of the organisers' own: the words in English and Turkish, a colour, and the people, found by name. Adding
   // someone shows their badge; WCIF photographers (staff-photo) can be added in one go.
   const titles = el('fieldset', 'titles');
@@ -1137,7 +1141,7 @@ async function printBadges(w: Wcif, people: Person[]) {
   const { w: cw, h: ch } = cardSize();
   await loadFlags();
   const faces = cards(w, people, badge.blanks);
-  const pages = onSheets() ? sheets(faces, cw) : shopPages(faces.flat(), cw, ch);
+  const pages = onSheets() ? sheets(faces, cw) : shopPages(faces.flatMap(([front, back]) => (badge.faces === 'front' ? [front] : badge.faces === 'back' ? [back] : [front, back])), cw, ch);
   $('print').replaceChildren(...pages);
   // The bleed is measured, so Archivo (both subsets) and the chosen type must be in before the layout is read.
   await document.fonts.load('800 10px Archivo', 'AaİıŞşĞğ');
@@ -1196,7 +1200,9 @@ function sheets(faces: HTMLElement[][], cw: number) {
     faces.slice(i, i + cols * rows).forEach(([front, back], k) => {
       const x = xs[k % cols];
       const y = ys[Math.floor(k / cols)];
-      placed.push([back, x, y], [front, x + cw, y]);
+      // A face left out leaves its place empty, so that the sheets cut as they would with both.
+      if (badge.faces !== 'front') placed.push([back, x, y]);
+      if (badge.faces !== 'back') placed.push([front, x + cw, y]);
     });
     const sheet = page(pw, ph, placed);
     out.push(badge.cuts ? withCuts(sheet) : sheet);
