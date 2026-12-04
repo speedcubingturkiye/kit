@@ -1,4 +1,6 @@
 import './style.css';
+import '@fontsource-variable/hanken-grotesk';
+import '@fontsource-variable/inter';
 import badgeA from './designs/BadgeV1_1.dc.html?dc';
 import badgeB from './designs/BadgeV2_1.dc.html?dc';
 import certDesign from './designs/SertifikaKarma.dc.html?dc';
@@ -154,6 +156,9 @@ const certOpts = {
   // Blank participation certificates after everyone's, to fill in by hand (URL cbl, their number).
   blanks: Math.min(MAX_BLANKS, Math.max(0, Math.floor(Number(query.get('cbl')) || 0))),
 };
+// The type of badges and certificates (URL fn=inter or fn=hanken), Archivo by default.
+const FONTS = [['Archivo', ''], ['Inter', 'inter'], ['Hanken Grotesk', 'hanken']] as const;
+type Font = (typeof FONTS)[number][0];
 // The colour in place of SCTR red and an uploaded logo in place of SCTR's, on badges and certificates alike. The logo
 // is kept in memory only, with its file so that a rebuilt view's file input still shows it. On a coloured band (the
 // badge front, certificate A) the logo stays as it is, sits on white ('plate') or takes the band's type colour ('mono').
@@ -163,14 +168,21 @@ const brand = {
   accent: /^[0-9a-f]{6}$/i.test(query.get('cc') ?? '') ? `#${query.get('cc')!.toLowerCase()}` : SCTR_RED,
   logo: '',
   file: null as File | null,
+  // The badge back's own logo, in place of the front's there.
+  backLogo: '',
+  backFile: null as File | null,
   onBand: '' as '' | 'plate' | 'mono',
   backdrop: (query.get('wm') === 'none' ? 'none' : 'sctr') as 'sctr' | 'logo' | 'none',
+  font: (FONTS.find(([, k]) => k === query.get('fn'))?.[0] ?? 'Archivo') as Font,
 };
+// The designs measure Inter's and Hanken Grotesk's widths once the font is in, so a view or a print waits for it.
+const fontIn = () => document.fonts.load(`800 10px "${brand.font === 'Archivo' ? 'Archivo' : brand.font + ' Variable'}"`, 'AaİıŞşĞğ');
+if (brand.font !== 'Archivo') void fontIn().then(() => render());
 // The certificate design's props for one certificate.
 const certProps = (cert: Cert) => ({
   outer: CERT_OUTERS[certOpts.outer][0], inner: CERT_INNERS[certOpts.inner][0], cert,
   border: CERT_OUTERS[certOpts.outer][1], letters: CERT_INNERS[certOpts.inner][1], text: certOpts.text, lang: certOpts.certLang,
-  accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop,
+  accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop, font: brand.font,
 });
 let statusKey: { key: keyof typeof TEXT.tr; status?: string } | null = null;
 const pageStyle = document.head.appendChild(document.createElement('style'));
@@ -230,6 +242,7 @@ function syncUrl() {
   }
   if (view !== 'people' && brand.accent !== SCTR_RED) q.set('cc', brand.accent.slice(1));
   if (view !== 'people' && brand.backdrop === 'none') q.set('wm', 'none');
+  if (view !== 'people' && brand.font !== 'Archivo') q.set('fn', FONTS.find(([f]) => f === brand.font)![1]);
   // Written once the options settle: a dragged colour picker changes them every frame, and browsers limit how often
   // the address may change (Chrome drops the excess, Safari throws).
   clearTimeout(urlTimer);
@@ -557,6 +570,7 @@ async function printCertificates(w: Wcif, certs: Cert[]) {
   $('print').replaceChildren(...certs.map((c) =>
     page(297, 210, [[renderDesign(certDesign, certProps(c)), 0, 0]])));
   await document.fonts.load('800 10px Archivo', 'AaİıŞşĞğ');
+  await fontIn();
   await document.fonts.ready;
   await imagesIn($('print'));
   // The title becomes the PDF's file name.
@@ -727,7 +741,7 @@ function cards(w: Wcif, people: Person[], blanks = 0): HTMLElement[][] {
   const shared = {
     ...cardSize(), lang: badge.lang, comp: badgeComp(w, badge.lang), icons: ICON_URIS,
     qr: badge.qr ? qrOf(w).path : false, qrCaption: badge.qrText, tasks: badge.tasks, number: badge.number, split: badge.split, hole: badge.hole,
-    accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop, roles: badge.roles, rowFill: badge.rowFill,
+    accent: brand.accent, logo: brand.logo, logoOnBand: brand.onBand, watermark: brand.backdrop, backLogo: brand.backLogo, roles: badge.roles, rowFill: badge.rowFill, font: brand.font,
   };
   // Stage-tinted rows need the stages even when their dots are not asked for.
   const options = { times: badge.times, startsOnly: badge.startsOnly, stages: badge.stages || badge.rowFill === 'stage', stations: badge.stations, hideStaffOnly: badge.hideStaffOnly, localNames: badge.localNames, byGroup: badge.rowsBy === 'group', allGroups: badge.rowsBy === 'all', tasks: badge.tasks };
@@ -781,8 +795,9 @@ function stepButton(text: string, label: string, click: () => void) {
   return b;
 }
 
-// The colour and the logo, each with a way back to SCTR's; redraw is the view's own.
-function brandFields(redraw: () => void) {
+// The colour and the logo, each with a way back to SCTR's; redraw is the view's own. Badges (back) take a second logo
+// for their back, which shows the front's until one is chosen.
+function brandFields(redraw: () => void, back = false) {
   const colorPick = document.createElement('input');
   colorPick.type = 'color';
   colorPick.value = brand.accent;
@@ -795,33 +810,17 @@ function brandFields(redraw: () => void) {
   const uncolor = stepButton('↺', t('colorReset'), () => setColor(SCTR_RED));
   uncolor.hidden = brand.accent === SCTR_RED;
   colorPick.addEventListener('input', () => setColor(colorPick.value));
-  const logoPick = document.createElement('input');
-  logoPick.type = 'file';
-  logoPick.accept = 'image/*';
-  const unlogo = stepButton('×', t('logoRemove'), () => setLogo(null));
   const onBand = select(t('logoBand'), [['', t('logoAsIs')], ['plate', t('logoPlate')], ['mono', t('logoMono')]], brand.onBand,
     (v) => { brand.onBand = v as typeof brand.onBand; redraw(); });
   const backdrop = select(t('backdrop'), [['sctr', 'SCTR'], ['logo', t('backdropLogo')], ['none', t('backdropNone')]],
     brand.backdrop, (v) => { brand.backdrop = v as typeof brand.backdrop; redraw(); });
   const backdropPick = backdrop.querySelector('select')!;
   const show = () => {
-    const files = new DataTransfer();
-    if (brand.file) files.items.add(brand.file);
-    logoPick.files = files.files;
-    unlogo.hidden = onBand.hidden = !brand.logo;
+    onBand.hidden = !brand.logo;
     // The uploaded logo can be the backdrop only while there is one.
     backdropPick.options[1].disabled = !brand.logo;
     if (!brand.logo && brand.backdrop === 'logo') brand.backdrop = backdropPick.value = 'sctr';
   };
-  const setLogo = (f: File | null) => {
-    if (brand.logo) URL.revokeObjectURL(brand.logo);
-    brand.file = f?.type.startsWith('image/') ? f : null;
-    brand.logo = brand.file ? URL.createObjectURL(brand.file) : '';
-    show();
-    redraw();
-  };
-  show();
-  logoPick.addEventListener('change', () => setLogo(logoPick.files?.[0] ?? null));
   const field = (label: string, ...items: HTMLElement[]) => {
     const l = el('label');
     const row = el('div', 'pick');
@@ -829,7 +828,34 @@ function brandFields(redraw: () => void) {
     l.append(el('span', '', label), row);
     return l;
   };
-  return [field(t('color'), colorPick, uncolor), field(t('logo'), logoPick, unlogo), onBand, backdrop];
+  // A logo's file input and its remove button. The file is kept so that a rebuilt view's input still shows it.
+  const logoField = (label: string, url: 'logo' | 'backLogo', file: 'file' | 'backFile') => {
+    const pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = 'image/*';
+    const un = stepButton('×', t('logoRemove'), () => set(null));
+    const sync = () => {
+      const files = new DataTransfer();
+      if (brand[file]) files.items.add(brand[file]!);
+      pick.files = files.files;
+      un.hidden = !brand[url];
+    };
+    const set = (f: File | null) => {
+      if (brand[url]) URL.revokeObjectURL(brand[url]);
+      brand[file] = f?.type.startsWith('image/') ? f : null;
+      brand[url] = brand[file] ? URL.createObjectURL(brand[file]!) : '';
+      sync();
+      show();
+      redraw();
+    };
+    pick.addEventListener('change', () => set(pick.files?.[0] ?? null));
+    sync();
+    return field(label, pick, un);
+  };
+  show();
+  const font = select(t('font'), FONTS.map(([f]) => [f, f]), brand.font,
+    (v) => { brand.font = v as Font; void fontIn().then(redraw); });
+  return [font, field(t('color'), colorPick, uncolor), ...(back ? [logoField(t('logoFront'), 'logo', 'file'), onBand, logoField(t('logoBack'), 'backLogo', 'backFile')] : [logoField(t('logo'), 'logo', 'file'), onBand]), backdrop];
 }
 
 // The flags and an uploaded logo are images; a print waits for them.
@@ -1090,7 +1116,7 @@ function badgeView(w: Wcif, people: Person[]) {
     section('back', t('faceBack'), ...backFields, flag('times', 'showTimes', (v) => { starts.hidden = !v; }), starts,
       ...(multiStage(w) ? [flag('stages', 'showStages')] : []), flag('stations', 'showStations'), flag('tasks', 'showTasks'),
       flag('hideStaffOnly', 'hideStaffOnly'), flag('qr', 'showQr', (v) => { qrFields.hidden = !v; }), qrFields),
-    section('look', t('look'), ...brandFields(draw), box(t('roleStrips'), ...swatches.map((s) => s.l), rolesReset), titles),
+    section('look', t('look'), ...brandFields(draw, true), box(t('roleStrips'), ...swatches.map((s) => s.l), rolesReset), titles),
     sheetBox,
   ], [stageBar(nav, go), preview, notes]);
   draw();
@@ -1113,8 +1139,9 @@ async function printBadges(w: Wcif, people: Person[]) {
   const faces = cards(w, people, badge.blanks);
   const pages = onSheets() ? sheets(faces, cw) : shopPages(faces.flat(), cw, ch);
   $('print').replaceChildren(...pages);
-  // The bleed is measured, so Archivo (both subsets) must be in before the layout is read.
+  // The bleed is measured, so Archivo (both subsets) and the chosen type must be in before the layout is read.
   await document.fonts.load('800 10px Archivo', 'AaİıŞşĞğ');
+  await fontIn();
   await document.fonts.ready;
   await imagesIn($('print'));
   if (!onSheets()) for (const page of pages) addBleed(page, cw, ch);
