@@ -119,6 +119,8 @@ const badgeFrom = (query: URLSearchParams) => {
   cuts: query.get('cut') !== '0',
   // The other sizes on A4 sheets too, as A6 and A7 are, in place of the print shop's single cards (off unless ticked).
   a4: query.get('a4') === '1',
+  // Or A6 pages, one face a page (URL a6=1), for the sizes that fit on one.
+  a6: query.get('a6') === '1',
   cutPage: query.get('cutp') === '1',
   // The faces printed: both, or the fronts or the backs alone (URL pf=front, pf=back).
   faces: (['front', 'back'].includes(query.get('pf') ?? '') ? query.get('pf') : '') as '' | 'front' | 'back',
@@ -236,6 +238,7 @@ function syncUrl() {
     if (!badge.cuts) q.set('cut', '0');
     if (badge.cutPage) q.set('cutp', '1');
     if (badge.a4) q.set('a4', '1');
+    if (badge.a6) q.set('a6', '1');
     if (badge.faces) q.set('pf', badge.faces);
     if (badge.corner) q.set('al', 'c');
     if (badge.margin) q.set('mg', String(badge.margin));
@@ -889,14 +892,23 @@ function badgeView(w: Wcif, people: Person[]) {
     const n = people.length + badge.blanks;
     const shown = people.length + (badge.blanks ? 1 : 0);
     const sheetCount = Math.ceil(n / (grid.cols * grid.rows));
-    a4Box.hidden = homeSize() || !fitsA4();
-    cutsBox.hidden = !onSheets();
-    cutPageBox.hidden = badge.corner;
+    // The papers the size allows: the print shop's cards (not for A6 and A7, always on sheets), A4 sheets, A6 pages.
+    const papers: [string, string][] = [
+      ...(homeSize() ? [] : [['', t('paperShop')] as [string, string]]),
+      ...(homeSize() || fitsA4() ? [['a4', t('onA4')] as [string, string]] : []),
+      ...(a6Page() ? [['a6', t('paperA6')] as [string, string]] : []),
+    ];
+    paperPick.replaceChildren(...papers.map(([v, x]) => new Option(x, v)));
+    paperPick.value = onA6() ? 'a6' : onSheets() ? 'a4' : '';
+    paperBox.hidden = papers.length < 2;
+    alignBox.hidden = marginField.hidden = onA6();
+    cutsBox.hidden = !onSheets() && !onA6();
+    cutPageBox.hidden = badge.corner || onA6();
     notes.replaceChildren(
-      el('p', 'out', onSheets()
+      el('p', 'out', onA6() ? fill(t('outA6'), { n, pages: n * (badge.faces ? 1 : 2) }) : onSheets()
         ? fill(t('outSheets'), { n, pages: sheetCount }) + (cutPageOn() ? t('outCutPage') : '')
         : fill(t('outShop'), { n, pages: n * (badge.faces ? 1 : 2), w: (cw + 2 * BLEED).toLocaleString(lang), h: (ch + 2 * BLEED).toLocaleString(lang) })),
-      el('p', 'hint', t(onSheets() ? 'printSheets' : 'printShop')),
+      el('p', 'hint', t(onA6() ? 'printA6' : onSheets() ? 'printSheets' : 'printShop')),
     );
     if (onSheets() && cutPageOn()) notes.append(el('p', 'hint', fill(t('printCutPage'), { pages: sheetCount })));
     if (onSheets() && badge.margin && !sheetMargin()) notes.append(el('p', 'hint', fill(t('marginTooBig'), { mm: badge.margin })));
@@ -1021,7 +1033,8 @@ function badgeView(w: Wcif, people: Person[]) {
   starts.classList.add('sub');
   starts.hidden = !badge.times;
   // Whether the other sizes go on A4 sheets, and the sheet's cut lines, shown only for the sizes printed on sheets.
-  const a4Box = flag('a4', 'onA4');
+  const paperBox = select(t('paper'), [], '', (v) => { badge.a4 = v === 'a4'; badge.a6 = v === 'a6'; draw(); });
+  const paperPick = paperBox.querySelector('select')!;
   // The margin: a number field with the usual values offered (0 for borderless printing).
   const marginField = el('label');
   const marginInput = document.createElement('input');
@@ -1035,14 +1048,15 @@ function badgeView(w: Wcif, people: Person[]) {
   const cutsBox = el('div');
   // The cut-line page needs lines symmetric about the sheet's middle, which the corner's are not.
   const cutPageBox = flag('cutPage', 'cutPage');
+  const alignBox = select(t('align'), [['', t('alignCentre')], ['c', t('alignCorner')]], badge.corner ? 'c' : '', (v) => { badge.corner = v === 'c'; draw(); });
   cutsBox.append(
-    select(t('align'), [['', t('alignCentre')], ['c', t('alignCorner')]], badge.corner ? 'c' : '', (v) => { badge.corner = v === 'c'; draw(); }),
+    alignBox,
     marginField,
     flag('cuts', 'showCuts'), cutPageBox,
   );
   const facesPick = select(t('printFaces'), [['', t('facesBoth')], ['front', t('facesFront')], ['back', t('facesBack')]], badge.faces,
     (v) => { badge.faces = v as typeof badge.faces; draw(); });
-  const sheetBox = section('sheet', t('sheet'), facesPick, a4Box, cutsBox);
+  const sheetBox = section('sheet', t('sheet'), facesPick, paperBox, cutsBox);
   // Titles of the organisers' own: the words in English and Turkish, a colour, and the people, found by name. Adding
   // someone shows their badge; WCIF photographers (staff-photo) can be added in one go.
   const titles = el('fieldset', 'titles');
@@ -1131,7 +1145,18 @@ function badgeView(w: Wcif, people: Person[]) {
 // on A4 sheets too when asked and a pair fits on one (9 × 12 cm: two to a sheet).
 const homeSize = () => badge.size === 'A6' || badge.size === 'A7';
 const fitsA4 = () => { const { w, h } = cardSize(); const g = sheetGrid(w, h); return g.cols * g.rows > 0; };
-const onSheets = () => homeSize() || (badge.a4 && fitsA4());
+// The A6 page a card fits on, upright or on its side, the card's own way first; none for the larger sizes.
+const a6Page = (): [number, number] | null => { const { w, h } = cardSize(); return w <= 105 && h <= 148 ? [105, 148] : w <= 148 && h <= 105 ? [148, 105] : null; };
+const onA6 = () => badge.a6 && !!a6Page();
+const onSheets = () => !onA6() && (homeSize() || (badge.a4 && fitsA4()));
+// The faces printed (badge.faces) of a person's pair.
+const facesOf = ([front, back]: HTMLElement[]) => (badge.faces === 'front' ? [front] : badge.faces === 'back' ? [back] : [front, back]);
+// A dashed cut line across a page, at mm from its left (cut-v) or top (cut-h).
+const cutLine = (cls: 'cut-v' | 'cut-h', mm: number) => {
+  const d = el('div', `cut ${cls}`);
+  d.style[cls === 'cut-v' ? 'left' : 'top'] = `${mm}mm`;
+  return d;
+};
 const cutPageOn = () => badge.cutPage && !badge.corner;
 // The margin asked for, or none when a pair would not fit inside it.
 const sheetMargin = () => { const { w, h } = cardSize(); const g = sheetGrid(w, h, badge.margin); return g.cols * g.rows > 0 ? badge.margin : 0; };
@@ -1141,7 +1166,7 @@ async function printBadges(w: Wcif, people: Person[]) {
   const { w: cw, h: ch } = cardSize();
   await loadFlags();
   const faces = cards(w, people, badge.blanks);
-  const pages = onSheets() ? sheets(faces, cw) : shopPages(faces.flatMap(([front, back]) => (badge.faces === 'front' ? [front] : badge.faces === 'back' ? [back] : [front, back])), cw, ch);
+  const pages = onA6() ? a6Pages(faces, cw, ch) : onSheets() ? sheets(faces, cw) : shopPages(faces.flatMap(facesOf), cw, ch);
   $('print').replaceChildren(...pages);
   // The bleed is measured, so Archivo (both subsets) and the chosen type must be in before the layout is read.
   await document.fonts.load('800 10px Archivo', 'AaİıŞşĞğ');
@@ -1184,14 +1209,9 @@ function shopPages(cards: HTMLElement[], cw: number, ch: number) {
 function sheets(faces: HTMLElement[][], cw: number) {
   const { pw, ph, cols, rows, xs, ys, cutX, cutY } = layout();
   pageStyle.textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
-  const cut = (cls: string, side: 'left' | 'top', mm: number) => {
-    const d = el('div', `cut ${cls}`);
-    d.style[side] = `${mm}mm`;
-    return d;
-  };
   const withCuts = (sheet: HTMLElement) => {
-    for (const x of cutX) sheet.append(cut('cut-v', 'left', x));
-    for (const y of cutY) sheet.append(cut('cut-h', 'top', y));
+    for (const x of cutX) sheet.append(cutLine('cut-v', x));
+    for (const y of cutY) sheet.append(cutLine('cut-h', y));
     return sheet;
   };
   const out: HTMLElement[] = [];
@@ -1209,6 +1229,21 @@ function sheets(faces: HTMLElement[][], cw: number) {
   }
   if (cutPageOn()) out.push(withCuts(page(pw, ph, [])));
   return out;
+}
+
+// A6 pages: each face at real size in the middle of its own page, front then back, to print on both sides, with the
+// cut lines on the card's edges unless unticked (none on the page's own edges).
+function a6Pages(faces: HTMLElement[][], cw: number, ch: number) {
+  const [pw, ph] = a6Page()!;
+  pageStyle.textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
+  const x = (pw - cw) / 2;
+  const y = (ph - ch) / 2;
+  return faces.flatMap(facesOf).map((card) => {
+    const p = page(pw, ph, [[card, x, y]]);
+    if (badge.cuts) p.append(...[x, x + cw].filter((v) => v > 0.5 && v < pw - 0.5).map((v) => cutLine('cut-v', v)),
+      ...[y, y + ch].filter((v) => v > 0.5 && v < ph - 0.5).map((v) => cutLine('cut-h', v)));
+    return p;
+  });
 }
 
 // 3 mm bleed: every coloured box that touches a trim edge is extended outward behind the card, and the watermark
